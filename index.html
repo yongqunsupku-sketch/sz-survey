@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="实地调研">
+<meta name="theme-color" content="#FFFFFF">
+<meta name="robots" content="noindex,nofollow">
+<title>深圳实地调研数据库</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body class="lay-desk">
+<header class="top" id="top">
+  <div class="brand">
+    <svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="12" height="12" fill="none" stroke="#E3001B" stroke-width="2" stroke-dasharray="3 2"/><circle cx="8" cy="8" r="2" fill="#1E2124"/></svg>
+    <span class="bname">深圳实地调研</span>
+  </div>
+  <div class="tproj" id="tproj">载入中…</div>
+  <div class="tright">
+    <span class="net" id="net" title="网络状态"></span>
+    <span class="saved" id="saved" aria-live="polite"></span>
+    <nav class="menu" id="menu" aria-label="功能">
+      <button data-page="plan" class="dk">调研日程</button>
+      <button data-page="hist">历史调研</button>
+      <button data-page="tr" class="dk">转写校对</button>
+      <button data-page="set">设置</button>
+    </nav>
+    <button class="ib more" id="more" aria-label="更多功能">⋯</button>
+  </div>
+</header>
+
+<div class="app" id="app">
+  <!-- 第一部分 -->
+  <aside class="col colL view" data-v="proj" id="colL">
+    <div class="pad">
+      <section class="box" id="sessbox">
+        <h2>本次调研</h2>
+        <div class="frm2">
+          <label>日期<input type="date" id="s_date"></label>
+          <label>白天/夜间<select id="s_tod"><option>白天</option><option>夜间</option></select></label>
+          <label class="w2">调研人（多人用顿号分隔）<input id="s_who" placeholder="如：苏永群、李玲" autocomplete="off"></label>
+          <label class="w2">天气<input id="s_weather" placeholder="如：晴 24℃" autocomplete="off"></label>
+        </div>
+      </section>
+      <section class="box">
+        <h2>选择调研项目</h2>
+        <div class="frm1">
+          <label>区<select id="selDist"></select></label>
+          <label>街道<select id="selStreet"></select></label>
+          <label>项目<select id="selProj"></select></label>
+          <div class="srch"><input type="search" id="pq" placeholder="按项目名称或 URU 编号搜索" autocomplete="off" enterkeyhint="search" aria-label="搜索项目"><ul class="sres" id="sres" hidden></ul></div>
+          <div class="pnav"><button class="btn sm" id="pprev">‹ 上一个</button><span id="ppos" class="lat muted"></span><button class="btn sm" id="pnext">下一个 ›</button></div>
+        </div>
+        <details class="adv dk" id="adv">
+          <summary>高级筛选（电脑端筛查）</summary>
+          <div class="frm2">
+            <label>项目等级<select id="fGrade"><option value="">全部</option><option>一级</option><option>二级</option><option>三级</option><option>一般</option><option>无计分网格</option></select></label>
+            <label>2025 年阶段<select id="fStage"><option value="">全部</option><option>规划前</option><option>实施期</option><option>完成后</option></select></label>
+            <label>更新类型<select id="fType"><option value="">全部</option></select></label>
+            <label>核心区<select id="fCore"><option value="">全部</option><option>是</option><option>否</option></select></label>
+            <label>A 级至少<input type="number" id="fA" min="0" value="0" inputmode="numeric"></label>
+            <label>B 级至少<input type="number" id="fB" min="0" value="0" inputmode="numeric"></label>
+            <label>E 级至少<input type="number" id="fE" min="0" value="0" inputmode="numeric"></label>
+            <label>&nbsp;<button class="btn sm" id="fReset">清除筛选</button></label>
+          </div>
+          <div class="muted small" id="fCount"></div>
+        </details>
+      </section>
+      <section class="box" id="cardbox"></section>
+      <section class="box" id="samebox"></section>
+      <p class="small"><a href="#" data-page="rules">查看分级标准说明</a></p>
+    </div>
+  </aside>
+
+  <!-- 第二部分 -->
+  <main class="col colM view" data-v="map" id="colM">
+    <div class="mtabs" role="tablist">
+      <button role="tab" class="mtab on" data-mt="m1">地图一 网格等级</button>
+      <button role="tab" class="mtab" data-mt="m2">地图二 历史影像</button>
+      <span class="dk mlay"><span class="muted small">版式</span>
+        <span class="seg" id="mlay"><button data-ml="both" class="on">两图</button><button data-ml="m1">地图一</button><button data-ml="m2">地图二</button></span>
+        <button class="btn sm" id="togL" title="收起或展开左栏（快捷键 [ ）">左栏</button><button class="btn sm" id="togR" title="收起或展开右栏（快捷键 ] ）">右栏</button>
+      </span>
+    </div>
+    <div class="maps" id="maps" data-mt="m1" data-ml="both">
+      <section class="panel p1" aria-label="地图一 网格等级">
+        <div class="ph">
+          <h2>地图一　网格等级</h2>
+          <div class="tools">
+            <div class="seg" role="group" aria-label="快捷视野"><button data-view="2000">2 km</button><button data-view="1000">1 km</button><button data-view="500" class="on">500 m</button></div>
+            <label class="chk"><input type="checkbox" id="showD1" checked> D 级</label>
+            <label class="chk"><input type="checkbox" id="showRt" checked> 路线</label>
+            <label class="rng">项目<input type="range" id="pop1" min="0" max="100" step="5" value="25"><output id="pop1v">25%</output></label>
+            <button class="btn sm gps" id="gps1" title="显示我的位置">定位</button>
+          </div>
+        </div>
+        <div class="m1body">
+          <div class="ovwrap"><div id="ov" class="map"></div><div class="ovhint">拖动方框或点击总览图选放大范围</div></div>
+          <div class="dtwrap"><div id="dt" class="map"></div><div class="badge-low" id="low1" hidden>离线低精度</div></div>
+        </div>
+        <div class="legend" id="legend1"></div>
+      </section>
+      <section class="panel p2" aria-label="地图二 历史影像">
+        <div class="ph">
+          <h2>地图二　历史影像</h2>
+          <div class="tools">
+            <label class="chk"><input type="checkbox" id="showD2"> D 级</label>
+            <label class="chk"><input type="checkbox" id="showLab2" checked> 网格编号</label>
+            <button class="btn sm gps" id="gps2" title="显示我的位置">定位</button>
+          </div>
+        </div>
+        <div class="m2body">
+          <div id="hi" class="map"></div>
+          <div class="gapnote" id="gapnote" hidden></div>
+          <div class="imginfo" id="imginfo"></div>
+          <div class="badge-low" id="low2" hidden>离线低精度</div>
+        </div>
+        <div class="ctrl">
+          <div class="tl-head">
+            <span class="lbl">影像时间</span>
+            <button class="ib" id="prev" aria-label="上一期" title="上一期（←）">‹</button>
+            <button class="ib" id="play" aria-label="播放">▶</button>
+            <button class="ib" id="next" aria-label="下一期" title="下一期（→）">›</button>
+            <span class="tl-cur" id="tlcur"></span>
+          </div>
+          <input type="range" id="tl" min="0" max="0" step="1" value="0" aria-label="影像时间">
+          <div class="stops" id="stops"></div>
+          <div class="sliders">
+            <label>网格<input type="range" id="op" min="0" max="100" step="5" value="35"><output id="opv">35%</output></label>
+            <label>影像<input type="range" id="iop" min="0" max="100" step="5" value="100"><output id="iopv">100%</output></label>
+            <label>项目<input type="range" id="pop2" min="0" max="100" step="5" value="12"><output id="pop2v">12%</output></label>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- 第三至第五部分（电脑：右栏标签；手机：各自一页） -->
+  <aside class="col colR" id="colR">
+    <nav class="rtabs dk" role="tablist">
+      <button class="rtab on" data-rt="grid">网格</button>
+      <button class="rtab" data-rt="route">路线</button>
+      <button class="rtab" data-rt="plan">筛查计划</button>
+      <button class="rtab" data-rt="export">导出</button>
+    </nav>
+    <section class="view rv" data-v="grid" id="vGrid"></section>
+    <section class="view rv" data-v="route" id="vRoute"></section>
+    <section class="view rv" data-v="plan" id="vPlan"></section>
+    <section class="view rv" data-v="export" id="vExport"></section>
+  </aside>
+</div>
+
+<div class="endbar" id="endbar"><button class="btn pri" id="endBtn">结束本项目，开始下一个项目</button></div>
+
+<nav class="btabs" id="btabs" aria-label="现场模式">
+  <button data-bt="proj" class="on"><span class="ic">◧</span>项目</button>
+  <button data-bt="map"><span class="ic">◫</span>地图</button>
+  <button data-bt="grid"><span class="ic">▦</span>网格</button>
+  <button data-bt="route"><span class="ic">↝</span>路线</button>
+  <button data-bt="export"><span class="ic">⇪</span>导出</button>
+</nav>
+
+<!-- 全屏页面 -->
+<div class="page" id="page" hidden>
+  <div class="pghd"><button class="btn" id="pgBack">‹ 返回</button><h2 id="pgTitle"></h2><span class="pgx" id="pgExtra"></span></div>
+  <div class="pgbody" id="pgBody"></div>
+</div>
+
+<div class="sheet" id="sheet" hidden><div class="sheetin" id="sheetIn"></div></div>
+<div class="dlg" id="dlg" hidden><div class="dlgin" role="dialog" aria-modal="true" id="dlgIn"></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="busy" id="busy" hidden><span class="spin" aria-hidden="true"></span><span id="busymsg">正在载入…</span></div>
+
+<input type="file" id="fileAny" hidden>
+
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/proj4.js"></script>
+<script src="vendor/jszip.min.js"></script>
+<script src="js/core.js"></script>
+<script src="js/store_idb.js"></script>
+<script src="js/data.js"></script>
+<script src="js/maps.js"></script>
+<script src="js/p1.js"></script>
+<script src="js/rec.js"></script>
+<script src="js/p3.js"></script>
+<script src="js/p4.js"></script>
+<script src="js/snap.js"></script>
+<script src="js/p5.js"></script>
+<script src="js/plan.js"></script>
+<script src="js/pack.js"></script>
+<script src="js/pages.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
