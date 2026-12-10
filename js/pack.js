@@ -122,7 +122,7 @@ PK.generate = async (date, pids, mode='zip') => {
     zip.file('pack.json', JSON.stringify(meta));
     S.busy(true, '正在压缩…');
     const blob = await zip.generateAsync({type:'blob'}, m => S.busy(true, `正在压缩… ${Math.round(m.percent)}%`));
-    const name = `现场包_${S.ymd(date)}_${pids.join('-')}_v1.zip`;
+    const name = `现场包_${S.ymd(date)}_${pids.map(p => 'URU' + p).join('-')}_v1.zip`; // Mac端修改八：文件名带 URU
     const r = await S.saveBlob(blob, name, {dir:'现场包'});
     S.busy(false);
     S.toast(r.how === 'mac' ? `已写入 Mac：${r.path}` : `现场包 ${name}（${S.fmtBytes(blob.size)}）`, {ms:6000});

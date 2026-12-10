@@ -216,22 +216,31 @@ R.rules = async () => {
 };
 
 /* ---------- 调研日程 ---------- */
+/* Mac端修改八：同一天排了多个项目时，每个项目单独一个框，各自生成现场包、装入本机、删除；最上面保留“这一天合成一个现场包” */
 R.plan = async () => {
   const days = await S.plan.days(), packs = await S.pack.list();
   const name = pid => { const p = S.data.proj(pid); return p ? p.name : ''; };
+
   $('#pgBody').innerHTML = `<div class="pad narrow">
-    <p class="muted small">在电脑端筛查网格（右栏“筛查计划”），把项目排入日期，然后为这一天生成现场包：数据、筛查计划和离线瓦片打包成一个 zip，隔空投送到 iPhone 后在“导出 → 导入”里选择。</p>
+    <p class="muted small">在电脑端筛查网格（右栏“筛查计划”），把项目排入日期，然后为每个项目生成现场包：数据、筛查计划和离线瓦片打包成一个 zip，隔空投送到 iPhone 后在“导出 → 导入”里选择。</p>
     <div class="row"><button class="btn" id="dAdd">把当前项目排入日期</button></div>
-    ${days.length ? `<ul class="hlist">${days.map(d => `<li><div class="hh"><b class="lat">${esc(d.date)}</b> ${packs.some(p => p.date === d.date) ? '<span class="chip">本机已装入</span>' : ''}</div>
-      <ul class="dproj">${d.projects.map(pid => `<li><button class="lnk" data-go2="${pid}">${esc(name(pid))} <span class="lat muted">URU ${pid}</span></button><button class="ib" data-drm="${esc(d.date)}" data-pid="${pid}" aria-label="移出">×</button></li>`).join('')}</ul>
-      <div class="row"><button class="btn sm pri" data-dpack="${esc(d.date)}">生成现场包（zip）</button><button class="btn sm" data-dinst="${esc(d.date)}">直接装入本机</button><button class="btn sm danger" data-ddel="${esc(d.date)}">删除这一天</button></div></li>`).join('')}</ul>`
+    ${days.some(d => d.projects.length) ? days.filter(d => d.projects.length).map(d => `${d.projects.length >= 2 ? `<div class="row dayall"><b class="lat">${esc(d.date)}</b><span class="muted small">共 <span class="lat">${d.projects.length}</span> 个项目</span><button class="btn sm pri" data-dall="${esc(d.date)}">这一天合成一个现场包（zip）</button></div>` : ''}<ul class="hlist">${d.projects.map(pid => ({date:d.date, pid})).map(({date, pid}) => `<li><div class="hh"><b class="lat">${esc(date)}</b> ${packs.some(p => p.date === date && (p.projects || []).includes(pid)) ? '<span class="chip">本机已装入</span>' : ''}</div>
+      <ul class="dproj"><li><button class="lnk" data-go2="${pid}">${esc(name(pid))} <span class="lat muted">URU ${pid}</span></button></li></ul>
+      <div class="row"><button class="btn sm pri" data-dpack="${esc(date)}" data-pid="${pid}">生成现场包（zip）</button><button class="btn sm" data-dinst="${esc(date)}" data-pid="${pid}">直接装入本机</button><button class="btn sm danger" data-drm="${esc(date)}" data-pid="${pid}">删除这个日程</button></div></li>`).join('')}</ul>`).join('')
       : '<p class="muted">还没有排日程。</p>'}</div>`;
   $('#dAdd').onclick = async () => { await S.plan.schedule(S.cur.pid); R.plan(); };
   $$('[data-go2]').forEach(b => b.onclick = () => { PG.close(); S.app.go(+b.dataset.go2); });
-  $$('[data-drm]').forEach(b => b.onclick = async () => { const r = await S.store.get('schedule', b.dataset.drm); r.projects = r.projects.filter(x => x !== +b.dataset.pid); await S.store.put('schedule', r.date, r); R.plan(); });
-  $$('[data-ddel]').forEach(b => b.onclick = async () => { if (await S.confirm2(`删除 ${b.dataset.ddel} 的日程？`)){ await S.store.del('schedule', b.dataset.ddel); R.plan(); } });
-  $$('[data-dpack]').forEach(b => b.onclick = async () => { const r = await S.store.get('schedule', b.dataset.dpack); await S.pack.generate(r.date, r.projects, 'zip'); R.plan(); });
-  $$('[data-dinst]').forEach(b => b.onclick = async () => { const r = await S.store.get('schedule', b.dataset.dinst); await S.pack.generate(r.date, r.projects, 'install'); R.plan(); });
+  $$('[data-drm]').forEach(b => b.onclick = async () => {
+    const date = b.dataset.drm, pid = +b.dataset.pid;
+    if (!await S.confirm2(`删除 ${date} 的日程：${name(pid)}（URU ${pid}）？`)) return;
+    const r = await S.store.get('schedule', date); if (!r) return R.plan();
+    r.projects = r.projects.filter(x => x !== pid);
+    if (r.projects.length) await S.store.put('schedule', r.date, r); else await S.store.del('schedule', date);
+    R.plan();
+  });
+  $$('[data-dall]').forEach(b => b.onclick = async () => { const r = await S.store.get('schedule', b.dataset.dall); await S.pack.generate(r.date, r.projects, 'zip'); R.plan(); });
+  $$('[data-dpack]').forEach(b => b.onclick = async () => { await S.pack.generate(b.dataset.dpack, [+b.dataset.pid], 'zip'); R.plan(); });
+  $$('[data-dinst]').forEach(b => b.onclick = async () => { await S.pack.generate(b.dataset.dinst, [+b.dataset.pid], 'install'); R.plan(); });
 };
 
 PG.init = () => {
