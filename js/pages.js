@@ -273,7 +273,7 @@ R.sum = async () => {
   const nV = byP.size, ses = SV.list;
   const note = !S.mac.ok ? '<p class="note small">现在是线上网址：只统计这个浏览器里的调研记录。要把“调研包”文件夹里的 zip 和手工登记一起算进来，请用 Mac 上的“城市更新实地调研系统.command”打开。</p>'
     : SV.err ? `<p class="note small">${esc(SV.err)}，请确认 Mac 本地服务是最新版（重新双击“城市更新实地调研系统.command”）。</p>` : '';
-  $('#pgExtra').innerHTML = `<button class="btn sm" id="sPkg">＋ 录入调研包</button><button class="btn sm" id="sMan">＋ 手工登记</button><button class="btn sm" id="sCsv">导出总览表（CSV）</button><button class="btn sm" id="sRf">刷新</button>`;
+  $('#pgExtra').innerHTML = `<button class="btn sm" id="sPkg">＋ 录入调研包</button><button class="btn sm" id="sMan">＋ 手工登记</button><button class="btn sm" id="sCsv">导出总览表（CSV）</button><span class="sep"></span><button class="btn sm" id="sRf">刷新</button>`;
   $('#pgBody').innerHTML = `<div class="sumw">
     <div class="summap"><div id="smap" class="map"></div>
       <div class="slegend"><b>区：已调研项目占比</b><span><i style="background:#F4F3EF"></i>0</span><span><i style="background:#F6D5CF"></i>&lt; 5%</span><span><i style="background:#EE9A8C"></i>5–10%</span><span><i style="background:#D2493A"></i>≥ 10%</span>
