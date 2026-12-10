@@ -115,7 +115,8 @@ function renderSame(d){
 function renderTop(d){
   const b = (d.card || {})['基本信息'] || {};
   $('#tproj').innerHTML = `<b>${esc(b['项目名称'])}</b> <span class="lat muted">URU ${d.pid}</span>`;
-  document.title = `深圳实地调研 · URU ${d.pid} ${b['项目名称'] || ''}`;
+  S.fieldTitle = `深圳实地调研 · URU ${d.pid} ${b['项目名称'] || ''}`;
+  document.title = S.isDesk() ? S.DESK_TITLE : S.fieldTitle; // Mac端修改七：电脑端标签页名称固定
 }
 S.on('project', d => { renderCard(d); renderSame(d); renderTop(d); rebuild(d.pid); });
 

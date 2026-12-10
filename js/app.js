@@ -6,11 +6,14 @@ const A = S.app = {};
 const RV = ['grid', 'route', 'plan', 'export'];
 const st = {fv:'proj', rt:'grid', needFit:false};
 
+S.DESK_TITLE = '深圳城市更新实地调研数据库'; // Mac端修改七：电脑端标签页固定名称（iPhone 端不变）
+if (window.innerWidth >= 1024) document.title = S.DESK_TITLE; // 输入密码前也用固定名称；A.layout 按界面设置再校正
 S.isDesk = () => S.settings.layout === 'desk' || (S.settings.layout !== 'field' && window.innerWidth >= 1024);
 A.layout = () => {
   const desk = S.isDesk();
   document.body.classList.toggle('lay-desk', desk);
   document.body.classList.toggle('lay-field', !desk);
+  document.title = desk ? S.DESK_TITLE : (S.fieldTitle || '深圳实地调研数据库');
   paint();
   setTimeout(() => { S.maps.refresh(); refit(); }, 60);
 };
