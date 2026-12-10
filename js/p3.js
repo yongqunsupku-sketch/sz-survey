@@ -76,13 +76,13 @@ function selectHtml(){
 function spark(c){
   const ys = [2019, 2020, 2021, 2022, 2023, 2024, 2025], vs = ys.map(y => c['店铺_' + y]);
   if (vs.every(x => x == null)) return '';
-  const W = 210, Hh = 46, pd = 6, mx = Math.max(1, ...vs.filter(x => x != null)), n = ys.length;
+  const W = 340, Hh = 62, pd = 10, mx = Math.max(1, ...vs.filter(x => x != null)), n = ys.length;
   const X = i => pd + i * (W - 2*pd) / (n - 1), Y = x => Hh - pd - (x / mx) * (Hh - 2*pd - 8);
   const pts = vs.map((x, i) => x == null ? null : [X(i), Y(x)]).filter(Boolean);
-  return `<svg class="spark" viewBox="0 0 ${W} ${Hh + 12}" width="${W}" height="${Hh + 12}" role="img" aria-label="店铺 2019–2025：${vs.map(x => x ?? '—').join('、')}">
+  return `<svg class="spark" viewBox="0 0 ${W} ${Hh + 14}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="店铺 2019–2025：${vs.map(x => x ?? '—').join('、')}">
     <polyline fill="none" stroke="#1E2124" stroke-width="1.6" points="${pts.map(p => p.join(',')).join(' ')}"/>
-    ${pts.map((p, i) => `<circle cx="${p[0]}" cy="${p[1]}" r="2.4" fill="#1E2124"/><text x="${p[0]}" y="${p[1] - 5}" text-anchor="middle" font-size="9" font-family="Times New Roman">${vs[i] ?? ''}</text>`).join('')}
-    ${ys.map((y, i) => `<text x="${X(i)}" y="${Hh + 10}" text-anchor="middle" font-size="9" fill="#5F6670" font-family="Times New Roman">${String(y).slice(2)}</text>`).join('')}</svg>`;
+    ${pts.map((p, i) => `<circle cx="${p[0]}" cy="${p[1]}" r="2.8" fill="#1E2124"/><text x="${p[0]}" y="${p[1] - 6}" text-anchor="middle" font-size="11" font-family="Times New Roman">${vs[i] ?? ''}</text>`).join('')}
+    ${ys.map((y, i) => `<text x="${X(i)}" y="${Hh + 12}" text-anchor="middle" font-size="11" fill="#5F6670" font-family="Times New Roman">${String(y).slice(2)}</text>`).join('')}</svg>`;
 }
 const kv = (k, x, cls='') => `<tr><th>${esc(k)}</th><td class="${cls}">${x == null || x === '' ? '—' : x}</td></tr>`;
 const num = (x, k=0) => x == null ? null : `<span class="lat">${fmt(x, k)}</span>`;
@@ -96,7 +96,9 @@ function keyInfo(c, p){
     ${c['数据摘要'] ? `<div class="sumline">${esc(c['数据摘要'])}</div>` : ''}
     <div class="sparkw"><div class="muted small">店铺 2019–2025（三类店铺数）</div>${spark(c)}</div>
     <table class="kv">
-      ${kv('优先等级 / 全市排序 / 总分', `${esc(c['优先等级'] || '—')} / ${num(c['全市排序']) || '—'} / ${num(c['总分'], 1) || '—'}`)}
+      ${kv('优先等级', esc(c['优先等级'] || '—'))}
+      ${kv('全市排序', num(c['全市排序']))}
+      ${kv('总分', num(c['总分'], 1))}
       ${kv('调研角色', esc(c['调研角色']))}
       ${c['E级说明'] ? kv('E 级说明', esc(c['E级说明'])) : ''}
       ${kv('距本项目红线', num(c.dist_m) && num(c.dist_m) + ' m')}

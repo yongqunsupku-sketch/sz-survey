@@ -111,7 +111,7 @@ a{color:var(--accent)}
 .gbadge.c-A{background:var(--A)} .gbadge.c-B{background:var(--B)} .gbadge.c-C{background:var(--C);color:#3A1F17} .gbadge.c-E{background:var(--E)} .gbadge.c-CMP{background:var(--CMP)}
 .gbadge.c-D{background:var(--D);color:#555;border:1px solid #CCC} .gbadge.c-X_OVERLAP,.gbadge.c-X_NOPOI{background:#fff;color:#888;border:1px dashed #AAA}
 .sparkw{margin:4px 0 8px}
-.spark{display:block;max-width:100%;height:auto}
+.spark{display:block;width:100%;max-width:560px;height:auto}
 
 /* 网格卡片 */
 .addg{display:flex;gap:6px;margin-bottom:6px}
