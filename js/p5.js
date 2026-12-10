@@ -68,7 +68,7 @@ P5.geojson = (r, d) => {
 };
 
 /* ---------- 地图截图 ---------- */
-async function figures(r, d, stopIdx){
+async function figures(r, d, stopIdx, warm=false){
   const out = [];
   const M = S.maps, CAT = M.COL;
   const pts = ids => ids.map(id => d.byId.get(id)).filter(Boolean).map(f => [f.properties.c[1], f.properties.c[0]]);
@@ -97,24 +97,23 @@ async function figures(r, d, stopIdx){
     for (const v of r.grid_visits){ const f = d.byId.get(v.Cell_UniqueID); if (!f) continue; const [x, y] = P(f.properties.c[1], f.properties.c[0]);
       ctx.lineWidth = 3; ctx.strokeStyle = img ? '#000' : '#fff'; ctx.strokeText(String(v.Cell_UniqueID), x, y + 24); ctx.fillStyle = img ? '#FFD21F' : '#111'; ctx.fillText(String(v.Cell_UniqueID), x, y + 24); }
   };
-  try {
-    const ov = await S.snap.render({bounds:M.bounds2km(), W:900, H:900, layers:[{url:M.LGC_BASE, maxNative:16}], draw:(ctx, P, z, W, H) => {
+  const st = M.stops(), jobs = [];
+  /* 几张图同时下载、同时画（原来是一张画完再画下一张） */
+  jobs.push(S.snap.render({fetchOnly:warm, bounds:M.bounds2km(), W:900, H:900, layers:[{url:M.LGC_BASE, maxNative:16}], draw:(ctx, P, z, W, H) => {
       drawVec(false)(ctx, P); const nw = P(b.getNorth(), b.getWest()), se = P(b.getSouth(), b.getEast());
-      ctx.strokeStyle = '#111'; ctx.lineWidth = 2.5; ctx.strokeRect(nw[0], nw[1], se[0] - nw[0], se[1] - nw[1]); S.snap.furniture(ctx, P, z, W, H, M.ATTR_LGC); }});
-    out.push({name:'map1_overview.png', title:'地图一　总览（方框为放大范围）', canvas:ov.canvas});
-    const dt = await S.snap.render({bounds:b, W:1600, H:1200, layers:[{url:M.LGC_BASE, maxNative:16}, {url:M.LGC_REF, maxNative:16}], draw:(ctx, P, z, W, H) => { drawVec(false)(ctx, P); S.snap.furniture(ctx, P, z, W, H, M.ATTR_LGC); }});
-    out.push({name:'map1_detail_route.png', title:'地图一　放大与调研路线', canvas:dt.canvas});
-  } catch(e){ console.error(e); }
-  const st = M.stops();
+      ctx.strokeStyle = '#111'; ctx.lineWidth = 2.5; ctx.strokeRect(nw[0], nw[1], se[0] - nw[0], se[1] - nw[1]); S.snap.furniture(ctx, P, z, W, H, M.ATTR_LGC); }})
+    .then(ov => ({name:'map1_overview.png', title:'地图一　总览（方框为放大范围）', canvas:ov.canvas})));
+  jobs.push(S.snap.render({fetchOnly:warm, bounds:b, W:1600, H:1200, layers:[{url:M.LGC_BASE, maxNative:16}, {url:M.LGC_REF, maxNative:16}], draw:(ctx, P, z, W, H) => { drawVec(false)(ctx, P); S.snap.furniture(ctx, P, z, W, H, M.ATTR_LGC); }})
+    .then(dt => ({name:'map1_detail_route.png', title:'地图一　放大与调研路线', canvas:dt.canvas})));
   for (const i of stopIdx){
     const s = st[i]; if (!s || s.gap) continue;
-    try {
-      const im = await S.snap.render({bounds:b, W:1600, H:1200, layers:[{url:s.url, maxNative:s.maxz || 19}], draw:(ctx, P, z, W, H) => {
+    jobs.push(S.snap.render({fetchOnly:warm, bounds:b, W:1600, H:1200, layers:[{url:s.url, maxNative:s.maxz || 19}], draw:(ctx, P, z, W, H) => {
         drawVec(true)(ctx, P); S.snap.furniture(ctx, P, z, W, H, s.jl1 ? '吉林一号' : M.ATTR_WB);
-        ctx.font = 'bold 22px "Times New Roman", Times, serif'; ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillRect(W - 300, 14, 286, 34); ctx.fillStyle = '#111'; ctx.fillText(`${s.src} ${s.date}`, W - 24, 38); }});
-      out.push({name:`map2_${String(/^\d{4}/.test(String(s.date || '')) ? s.date : 'pre2014').replace(/[^0-9A-Za-z-]/g, '')}.jpg`, title:`地图二　历史影像 ${s.src} ${s.date}`, canvas:im.canvas, jpg:true});
-    } catch(e){ console.error(e); }
+        ctx.font = 'bold 22px "Times New Roman", Times, serif'; ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillRect(W - 300, 14, 286, 34); ctx.fillStyle = '#111'; ctx.fillText(`${s.src} ${s.date}`, W - 24, 38); }})
+      .then(im => ({name:`map2_${String(/^\d{4}/.test(String(s.date || '')) ? s.date : 'pre2014').replace(/[^0-9A-Za-z-]/g, '')}.jpg`, title:`地图二　历史影像 ${s.src} ${s.date}`, canvas:im.canvas, jpg:true})));
   }
+  if (warm){ await Promise.allSettled(jobs); return []; }
+  for (const r2 of await Promise.allSettled(jobs)){ if (r2.status === 'fulfilled') out.push(r2.value); else console.error(r2.reason); }
   return out;
 }
 
@@ -127,7 +126,7 @@ P5.reportHtml = async (r, d, figs, opts={}) => {
   const P = S.data.proj(r.URU_ID);
   const ph = {};
   const FD = r.findings || [];
-  if (!opts.noPhotos) for (const p of [...r.grid_visits.flatMap(v => v.photos), ...FD.flatMap(f => f.photos)]){ const b = await S.store.get('blobs', p.photo_id); if (b) ph[p.photo_id] = await smallPhoto(b); }
+  if (!opts.noPhotos) for (const p of [...r.grid_visits.flatMap(v => v.photos), ...FD.flatMap(f => f.photos)]){ const b = await S.store.get('blobs', p.photo_id); if (b){ const sm = await S.store.get('blobs', p.photo_id + '_s'); ph[p.photo_id] = sm ? await blobToDataURL(sm) : await smallPhoto(b); } }
   const cards = {};
   for (const v of r.grid_visits) cards[v.Cell_UniqueID] = await S.data.card(d, v.Cell_UniqueID);
   const k = (a, b) => `<tr><th>${esc(a)}</th><td>${b == null || b === '' ? '—' : b}</td></tr>`;
@@ -187,6 +186,17 @@ async function nextName(r){
   const n = ((await S.store.get('kv', key)) || 0) + 1;
   return {key, n, name:`深圳实地调研_${r.district}_${r.URU_ID}${r.project_name}_${S.ymd(r.survey_date)}${bl}_v${n}`};
 }
+/* 后台预取：有网时提前下载地图截图要用的瓦片，导出时直接用 */
+let warmT = null, warming = false;
+P5.warm = (delay=1500) => {
+  clearTimeout(warmT);
+  warmT = setTimeout(async () => {
+    const s = S.cur.session, d = S.maps.D;
+    if (!s || !d || !S.hasContent(s) || !navigator.onLine || warming) return;
+    warming = true;
+    try { S.route.sync(); await figures(P5.record(s), d, defaultStops(), true); } catch(e){ console.warn(e); } finally { warming = false; }
+  }, delay);
+};
 P5.exportPackage = async (opts={withAudio:true, stops:[]}) => {
   const s = S.cur.session; if (!s) return S.toast('当前没有调研记录');
   await S.flush(); S.route.sync();
@@ -199,10 +209,10 @@ P5.exportPackage = async (opts={withAudio:true, stops:[]}) => {
     const zip = new JSZip(), top = zip.folder(name);
     let missing = 0, audioN = 0;
     for (const v of r.grid_visits){
-      for (const p of v.photos){ const b = await S.store.get('blobs', p.photo_id); if (b) top.file('photos/' + p.file, b); else missing++; }
+      for (const p of v.photos){ const b = await S.store.get('blobs', p.photo_id); if (b) top.file('photos/' + p.file, b, {compression:'STORE'}); else missing++; }
       for (const iv of v.interviews) for (const a of iv.audio){
         a.file_included = !!opts.withAudio;
-        if (opts.withAudio){ const b = await S.store.get('blobs', a.audio_id); if (b){ top.file('audio/' + a.file, b); audioN++; } else missing++; }
+        if (opts.withAudio){ const b = await S.store.get('blobs', a.audio_id); if (b){ top.file('audio/' + a.file, b, {compression:'STORE'}); audioN++; } else missing++; }
         if ((a.transcript.segments || []).length){
           const base = a.file.replace(/\.[^.]+$/, '');
           top.file(`transcripts/${base}.json`, JSON.stringify({audio_id:a.audio_id, file:a.file, transcript:a.transcript}, null, 1));
@@ -210,7 +220,7 @@ P5.exportPackage = async (opts={withAudio:true, stops:[]}) => {
         }
       }
     }
-    for (const f of r.findings) for (const p of f.photos){ const b = await S.store.get('blobs', p.photo_id); if (b) top.file('photos/' + p.file, b); else missing++; }
+    for (const f of r.findings) for (const p of f.photos){ const b = await S.store.get('blobs', p.photo_id); if (b) top.file('photos/' + p.file, b, {compression:'STORE'}); else missing++; }
     r.package = {name, with_audio:!!opts.withAudio, app:'深圳实地调研数据库 网页应用', created_at:s.exported_at};
     top.file('record.json', JSON.stringify(r, null, 1));
     const T = P5.tables(r); Object.entries(T).forEach(([k, v]) => top.file(k, v));
@@ -395,6 +405,8 @@ function render(){
 P5.render = render;
 P5.init = () => {
   S.on('project', render); S.on('session-loaded', render); S.on('session-cleared', render);
+  S.on('project', () => S.snap.clearTiles && S.snap.clearTiles());
+  S.on('visits', () => P5.warm(5000));
   let t; S.on('session', () => { clearTimeout(t); t = setTimeout(() => { const a = document.activeElement; if (!(a && a.id === 'esummary') && !$('#vExport').contains(a)) render(); }, 800); });
   $('#endBtn').addEventListener('click', P5.endProject);
 };

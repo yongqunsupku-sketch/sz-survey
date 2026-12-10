@@ -3,12 +3,31 @@
 (function(S){
 const SN = S.snap = {};
 const CRS = L.CRS.EPSG3857;
-async function loadImg(url){
-  try {
-    const r = await fetch(url, {mode:'cors'}); if (!r.ok) return null;
-    const b = await r.blob(); return await createImageBitmap(b);
-  } catch(e){ return null; }
+/* 瓦片缓存：同一地址只下载一次（存压缩后的图片，约 20–40 KB 一张）；单张最多等 10 秒，避免信号差时卡住 */
+const TC = new Map();
+/* 同一时间最多下载 8 张：一下子发出上百个请求时，排队的请求会被超时误杀 */
+let act = 0; const wq = [];
+const slot = () => act < 8 ? (act++, Promise.resolve()) : new Promise(r => wq.push(r));
+const free = () => { const n = wq.shift(); if (n) n(); else act--; };
+function getTile(url){
+  if (TC.has(url)) return TC.get(url);
+  const p = (async () => {
+    await slot();
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), 10000);
+    try { const r = await fetch(url, {mode:'cors', signal:ac.signal}); if (!r.ok) return r.status === 504 ? null : false; return await r.blob(); }
+    catch(e){ return null; } finally { clearTimeout(t); free(); }
+  })();
+  /* 服务器明确没有的瓦片（false）记住不再请求；网络失败或超时（null）下次重试 */
+  TC.set(url, p); p.then(b => { if (b === null) TC.delete(url); });
+  if (TC.size > 1500) TC.delete(TC.keys().next().value);
+  return p;
 }
+async function loadImg(url){
+  const b = await getTile(url); if (!b) return null;
+  try { return await createImageBitmap(b); } catch(e){ return null; }
+}
+SN.clearTiles = () => TC.clear();
+SN.tileCount = () => TC.size;
 function fitZoom(b, W, H){
   for (let z = 19; z >= 8; z -= 0.25){
     const a = CRS.latLngToPoint(b.getNorthWest(), z), c = CRS.latLngToPoint(b.getSouthEast(), z);
@@ -16,9 +35,18 @@ function fitZoom(b, W, H){
   }
   return 8;
 }
-SN.render = async ({bounds, W=1600, H=1100, layers=[], draw, bg='#E9E8E4'}) => {
+SN.render = async ({bounds, W=1600, H=1100, layers=[], draw, bg='#E9E8E4', fetchOnly=false}) => {
   const zf = fitZoom(bounds, W, H), c = bounds.getCenter();
   const cp = CRS.latLngToPoint(c, zf), origin = L.point(cp.x - W/2, cp.y - H/2);
+  if (fetchOnly){
+    const all = [];
+    for (const ly of layers){
+      const zt = Math.max(0, Math.min(ly.maxNative || 19, Math.round(zf))), ts = 256 * Math.pow(2, zf - zt);
+      for (let x = Math.floor(origin.x / ts); x <= Math.floor((origin.x + W) / ts); x++) for (let y = Math.floor(origin.y / ts); y <= Math.floor((origin.y + H) / ts); y++)
+        all.push(getTile(ly.url.replace('{z}', zt).replace('{x}', x).replace('{y}', y)));
+    }
+    await Promise.all(all); return null;
+  }
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d'); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
   for (const ly of layers){

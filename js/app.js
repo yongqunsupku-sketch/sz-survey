@@ -40,6 +40,7 @@ A.show = view => {
   paint();
   if (!S.isDesk()) window.scrollTo(0, 0);
   if (view === 'map' || S.isDesk()) setTimeout(() => { S.maps.refresh(); refit(); }, 30);
+  if (view === 'export' && S.p5 && S.p5.warm) S.p5.warm(300);
 };
 A.view = () => (S.isDesk() ? st.rt : st.fv);
 

@@ -292,6 +292,7 @@ async function fdPhotos(f, files){
       s.seq.photo[f.finding_id] = (s.seq.photo[f.finding_id] || 0) + 1;
       const n = s.seq.photo[f.finding_id], pid = S.sid('P');
       await S.store.put('blobs', pid, blob);
+      try { const sm = await compress(blob, 1200, 0.78); if (sm) await S.store.put('blobs', pid + '_s', sm); } catch(e){}
       const fromCam = !it.taken && Date.now() - (it.file.lastModified || 0) < 120000;
       const taken = it.taken || (fromCam || !it.file.lastModified ? S.isoLocal() : S.isoLocal(new Date(it.file.lastModified)));
       const g = it.gps ? {lat:it.gps.lat, lon:it.gps.lon, accuracy_m:null, source:'exif'} : fromCam ? gps : null;
@@ -363,6 +364,8 @@ async function photoFiles(v, files){
       s.seq.photo[v.Cell_UniqueID] = (s.seq.photo[v.Cell_UniqueID] || 0) + 1;
       const n = s.seq.photo[v.Cell_UniqueID], pid = S.sid('P');
       await S.store.put('blobs', pid, blob);
+      /* 顺便存一张报告用的小图，导出时不用再逐张缩小 */
+      try { const sm = await compress(blob, 1200, 0.78); if (sm) await S.store.put('blobs', pid + '_s', sm); } catch(e){}
       const fromCam = Date.now() - (file.lastModified || 0) < 120000;
       v.photos.push({photo_id:pid, file:`${S.ymd(s.survey_date)}_${s.URU_ID}_${v.Cell_UniqueID}_${S.pad(n)}.jpg`,
         taken_at: fromCam || !file.lastModified ? S.isoLocal() : S.isoLocal(new Date(file.lastModified)), gps: fromCam ? gps : null, caption:'', tags:[], size:blob.size, deleted:false});
@@ -411,6 +414,7 @@ async function addPhotos(v, items, how){
       s.seq.photo[v.Cell_UniqueID] = (s.seq.photo[v.Cell_UniqueID] || 0) + 1;
       const n = s.seq.photo[v.Cell_UniqueID], pid = S.sid('P');
       await S.store.put('blobs', pid, blob);
+      try { const sm = await compress(blob, 1200, 0.78); if (sm) await S.store.put('blobs', pid + '_s', sm); } catch(e){}
       const gps = it.gps ? {lat:it.gps.lat, lon:it.gps.lon, accuracy_m:null, source:'exif', inside_grid: cellOfGps(it.gps) === v.Cell_UniqueID} : null;
       v.photos.push({photo_id:pid, file:`${S.ymd(s.survey_date)}_${s.URU_ID}_${v.Cell_UniqueID}_${S.pad(n)}.jpg`, taken_at:it.taken, gps,
         caption:'', tags:[], size:blob.size, deleted:false, entry_mode:'补录', assign:how || '', original_name:it.file.name || ''});
