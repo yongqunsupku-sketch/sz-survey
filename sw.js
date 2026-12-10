@@ -1,5 +1,5 @@
 /* 离线（吉林一号瓦片随现场包导入，存于 tiles/ 路径）：应用外壳先用缓存再后台更新；data/ 先查现场包缓存；瓦片先查现场包与浏览缓存，离线时返回 504 让地图用低精度替代 */
-const VER = 'v6-20261210';
+const VER = 'v7-20261210';
 const SHELL = 'svshell-' + VER;
 const FILES = ['./', 'index.html', 'css/app.css', 'vendor/leaflet.css', 'vendor/leaflet.js', 'vendor/proj4.js', 'vendor/jszip.min.js',
   'js/core.js', 'js/store_idb.js', 'js/data.js', 'js/maps.js', 'js/p1.js', 'js/rec.js', 'js/p3.js', 'js/p4.js', 'js/snap.js', 'js/p5.js', 'js/plan.js', 'js/pack.js', 'js/pages.js', 'js/app.js',
@@ -12,11 +12,14 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('svshell-') && k !== SHELL).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
+/* 「重新加载影像」会给瓦片地址加 _r 参数：查缓存和下载都用去掉参数后的原地址 */
+const noR = u => u.replace(/([?&])_r=\d+(&|$)/, (m, a, b) => b ? a : '').replace(/[?&]$/, '');
 async function tile(req){
-  for (const n of ['svtiles', 'svtiles-rt']){ const c = await caches.open(n); const r = await c.match(req.url); if (r) return r; }
+  const key = noR(req.url);
+  for (const n of ['svtiles', 'svtiles-rt']){ const c = await caches.open(n); const r = await c.match(key); if (r) return r; }
   try {
-    const r = await fetch(req);
-    if (r.ok){ const c = await caches.open('svtiles-rt'); c.put(req.url, r.clone()); trim(); }
+    const r = key === req.url ? await fetch(req) : await fetch(key, {mode: req.mode === 'no-cors' ? 'no-cors' : 'cors', credentials: 'omit', cache: 'reload'});
+    if (r.ok){ const c = await caches.open('svtiles-rt'); c.put(key, r.clone()); trim(); }
     return r;
   } catch(e){ return new Response('', {status:504, statusText:'offline'}); }
 }

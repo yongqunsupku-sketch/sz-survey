@@ -15,6 +15,8 @@ const M = S.maps = {COL, KEY, RED, ROUTE, PLAN, LGC_BASE, LGC_REF, WB, ATTR_LGC,
 
 /* ---------- 离线低精度瓦片：缺瓦片时放大上一级，不留空白 ---------- */
 const lowCount = new Map();
+let RV = 0;  /* 重新加载影像时递增，瓦片地址加 _r 参数，避开卡住的旧请求（离线服务会去掉该参数再查缓存） */
+const bust = u => RV ? u + (u.includes('?') ? '&' : '?') + '_r=' + RV : u;
 function lowBadge(map, id){
   const n = lowCount.get(id) || 0, el = $('#' + id);
   if (el) { el.hidden = n === 0; el.textContent = navigator.onLine ? '部分瓦片缺失，已用低精度替代' : '离线低精度'; }
@@ -24,8 +26,8 @@ const FTile = L.TileLayer.extend({
     const el = document.createElement('div'); el.className = 'ftile';
     const img = document.createElement('img'); img.alt = ''; img.crossOrigin = 'anonymous'; img.setAttribute('role', 'presentation');
     el.appendChild(img);
-    const url = this.getTileUrl(coords);
-    img.onload = () => done(null, el);
+    const url = bust(this.getTileUrl(coords));
+    img.onload = () => { this.fire('tileok'); done(null, el); };
     img.onerror = () => this._fallback(el, img, coords, 1, done);
     img.src = url;
     return el;
@@ -34,21 +36,27 @@ const FTile = L.TileLayer.extend({
     const minZ = this.options.fbMin ?? 10;
     if (dz > 6 || coords.z - dz < minZ){ el.classList.add('nodata'); img.remove(); this._low(1); return done(null, el); }
     const k = 2 ** dz, pc = {x: Math.floor(coords.x / k), y: Math.floor(coords.y / k), z: coords.z - dz};
-    const u = L.Util.template(this._url, L.extend({r:'', s:this._getSubdomain(pc), x:pc.x, y:pc.y, z:pc.z}, this.options));
+    const u = bust(L.Util.template(this._url, L.extend({r:'', s:this._getSubdomain(pc), x:pc.x, y:pc.y, z:pc.z}, this.options)));
     const im2 = new Image(); im2.crossOrigin = 'anonymous';
     im2.onload = () => {
       const sz = this.getTileSize().x;
       img.src = u; img.style.width = img.style.height = (sz * k) + 'px';
       img.style.left = -((coords.x % k) * sz) + 'px'; img.style.top = -((coords.y % k) * sz) + 'px';
-      img.onload = img.onerror = null; el.classList.add('low'); this._low(1); done(null, el);
+      img.onload = img.onerror = null; el.classList.add('low'); this._low(1); this.fire('tileok'); done(null, el);
     };
     im2.onerror = () => this._fallback(el, img, coords, dz + 1, done);
     im2.src = u;
   },
   _low(n){ if (!this.options.badge) return; lowCount.set(this.options.badge, (lowCount.get(this.options.badge) || 0) + n); lowBadge(null, this.options.badge); },
-  onAdd(map){ L.TileLayer.prototype.onAdd.call(this, map); this.on('loading', () => { if (this.options.badge){ lowCount.set(this.options.badge, 0); lowBadge(null, this.options.badge); } }); },
+  onAdd(map){
+    L.TileLayer.prototype.onAdd.call(this, map);
+    if (this._fInit) return; this._fInit = true;
+    this.on('loading', () => { if (this.options.badge){ lowCount.set(this.options.badge, 0); lowBadge(null, this.options.badge); } });
+    this.on('tileunload', e => { const im = e.tile && e.tile.querySelector && e.tile.querySelector('img'); if (im){ im.onload = im.onerror = null; im.removeAttribute('src'); } });
+  },
 });
 M.tileLayer = (url, opts) => new FTile(url, opts);
+M.FTile = FTile;
 
 /* ---------- 图案（剔除网格） ---------- */
 function addPatterns(map, sfx){
@@ -187,8 +195,34 @@ M.init = () => {
   link(dt, hi); link(hi, dt);
   M._lock = v => { lock = v; };
   let rT; window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(M.refresh, 120); });
-  window.addEventListener('online', () => { lowCount.clear(); ['low1','low2'].forEach(i => lowBadge(null, i)); });
+  window.addEventListener('online', () => M.reloadTiles(true));
+  $('#reimg').onclick = () => M.reloadTiles();
 };
+/* 重新加载底图与影像：放弃卡住或失败的瓦片，三张地图全部重新请求 */
+M.reloadTiles = quiet => {
+  if (!dt) return;
+  RV++; lowCount.clear(); ['low1','low2'].forEach(i => lowBadge(null, i));
+  for (const m of [dt, ov, hi]) m.eachLayer(l => { if (l instanceof FTile) l.redraw(); });
+  imgWatch();
+  if (quiet) return;
+  const b = $('#reimg'); b.classList.add('busy'); b.textContent = '正在重新加载…';
+  setTimeout(() => { b.classList.remove('busy'); if (!b.classList.contains('warn')) b.textContent = '↻ 重新加载影像'; }, 1500);
+};
+/* 切换到某一期影像后 10 秒仍没有任何瓦片加载成功，按钮变红提示 */
+let watchT = 0;
+function imgWatch(){
+  clearTimeout(watchT); const b = $('#reimg'); if (!b) return;
+  const setWarn = on => { b.classList.toggle('warn', on); if (!b.classList.contains('busy')) b.textContent = on ? '影像没加载出来，点此重试' : '↻ 重新加载影像'; };
+  setWarn(false);
+  const Lx = imgLayer; if (!Lx) return;
+  let ok = false; const f = () => { ok = true; setWarn(false); }; Lx.once('tileok', f);
+  const chk = () => {
+    if (ok || Lx !== imgLayer || !hi.hasLayer(Lx)) return Lx.off('tileok', f);
+    if (document.visibilityState === 'visible' && hi.getSize().x) { Lx.off('tileok', f); setWarn(true); }
+    else watchT = setTimeout(chk, 3000);  /* 地图二没显示时，等显示后再判断 */
+  };
+  watchT = setTimeout(chk, 10000);
+}
 M.refresh = () => { if (!dt) return; dt.invalidateSize(); hi.invalidateSize(); fitOv(); syncBox(); };
 
 /* ---------- 项目图层 ---------- */
@@ -300,7 +334,7 @@ function setStop(i, force){
   const on = $('.stop.on'), box = $('#stops'); if (on && box && box.scrollWidth > box.clientWidth) box.scrollLeft = Math.max(0, on.offsetLeft - box.offsetLeft - 40);
   const old = imgLayer;
   if (s.gap){
-    imgLayer = null; if (old) hi.removeLayer(old);
+    imgLayer = null; if (old) hi.removeLayer(old); imgWatch();
     $('#gapnote').hidden = false;
     $('#gapnote').innerHTML = `${esc(s.label)} 年暂无 Wayback 影像<br><small>待吉林一号补充（下载范围：项目红线外 2 km）</small>`;
     $('#imginfo').innerHTML = `<b class="l">${esc(s.label)}</b> · 缺影像`;
@@ -309,7 +343,7 @@ function setStop(i, force){
     $('#gapnote').hidden = true;
     const Lx = layerFor(s); Lx.setOpacity(imgOp);
     if (!hi.hasLayer(Lx)) Lx.addTo(hi);
-    imgLayer = Lx;
+    imgLayer = Lx; imgWatch();
     if (old && old !== Lx){ const rm = () => { if (old !== imgLayer && hi.hasLayer(old)) hi.removeLayer(old); }; Lx.once('load', rm); setTimeout(rm, 1500); }
     $('#imginfo').innerHTML = `<b class="l">${s.key === 'pre2014' ? '2014-02 以前' : esc(s.date)}</b> · ${s.jl1 ? '吉林一号' : 'Wayback'}`;
     $('#tlcur').innerHTML = s.key === 'pre2014' ? `<span class="zh">2014-02 以前（拍摄日期不详）</span>` : `${esc(s.date)}`;
