@@ -505,3 +505,6 @@ body.lay-desk .tl-head,body.lay-desk #tl{display:none}
 body.lay-desk #mPack{display:none}
 /* Mac端修改八：调研日程同一天多个项目时，最上面一行“这一天合成一个现场包” */
 .dayall{align-items:center;gap:10px;margin:12px 0 -2px}
+/* Mac端修改九：地图二影像日期标签移到右上角，不压指北针（同 iPhone 端） */
+body.lay-desk .imginfo{left:auto;right:10px;top:10px;bottom:auto;max-width:60%}
+body.lay-desk .m2body .badge-low{top:40px;right:10px}
