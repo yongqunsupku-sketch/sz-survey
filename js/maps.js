@@ -335,7 +335,7 @@ const tcache = new Map();
 function stopPlay(){ if (playT){ clearInterval(playT); playT = null; $('#play').textContent = '▶'; $('#play').setAttribute('aria-label', '播放'); } }
 function renderStops(){
   const tl = $('#tl'); tl.max = Math.max(0, stops.length - 1);
-  $('#stops').innerHTML = stops.map((s, i) => `<button class="stop${s.gap ? ' gap' : ''}${s.jl1 ? ' jl' : ''}" data-i="${i}" title="${s.gap ? '该年无 Wayback 影像，待吉林一号补充' : esc(s.src) + ' · ' + esc(s.date)}">${esc(s.label).replace('以前', '<span class="zh">以前</span>')}${s.gap ? '<span class="zh">·缺</span>' : s.jl1 ? '<span class="zh">·吉</span>' : ''}</button>`).join('');
+  $('#stops').innerHTML = stops.map((s, i) => `<button class="stop${s.gap ? ' gap' : ''}${s.jl1 ? ' jl' : ''}" data-i="${i}" title="${s.gap ? '该年无 Wayback 影像，待吉林一号补充' : esc(s.src) + ' · ' + esc(s.date)}">${s.jl1 ? esc(s.date) : esc(s.label).replace('以前', '<span class="zh">以前</span>')}${s.gap ? '<span class="zh">·缺</span>' : ''}</button>`).join('');
 }
 function layerFor(s){
   const k = s.url;
@@ -360,7 +360,7 @@ function setStop(i, force){
     if (!hi.hasLayer(Lx)) Lx.addTo(hi);
     imgLayer = Lx; imgWatch();
     if (old && old !== Lx){ const rm = () => { if (old !== imgLayer && hi.hasLayer(old)) hi.removeLayer(old); }; Lx.once('load', rm); setTimeout(rm, 1500); }
-    $('#imginfo').innerHTML = `<b class="l">${s.key === 'pre2014' ? '2014-02 以前' : esc(s.date)}</b> · ${s.jl1 ? '吉林一号' : 'Wayback'}`;
+    $('#imginfo').innerHTML = s.jl1 ? `<b class="l">${esc(s.date)}</b>·吉林一号` : `<b class="l">${s.key === 'pre2014' ? '2014-02 以前' : esc(s.date)}</b> · Wayback`;
     $('#tlcur').innerHTML = s.key === 'pre2014' ? `<span class="zh">2014-02 以前（拍摄日期不详）</span>` : `${esc(s.date)}`;
   }
 }
