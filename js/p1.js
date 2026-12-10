@@ -83,9 +83,9 @@ P1.cardHtml = (d, opts={}) => {
   const none = lv['项目调研等级'] === '无计分网格';
   const grp = (title, body, open=true, cls='') => `<details class="grp ${cls}"${open ? ' open' : ''}><summary>${title}</summary>${body}</details>`;
   return `
-    <div class="cardhd"><div><div class="muted small">项目属性</div><h2 class="pname">${esc(b['项目名称'])} <span class="num">URU ${d.pid}</span></h2>
-      <div class="chips"><span class="chip g${S.data.gradeRank(lv['项目调研等级'])}">${esc(lv['项目调研等级'])}</span><span class="chip">${esc(b['区域'])} · ${esc(b['街道'])}</span><span class="chip">${esc((c['异质性分类'] || {})['LanduseChange'] || '—')}</span><span class="chip">规划节点 <span class="lat">${v(t['规划节点'], '规划节点')}</span></span></div></div>
+    <div class="cardhd"><div><div class="muted small">项目属性</div><h2 class="pname">${esc(b['项目名称'])} <span class="num">URU ${d.pid}</span></h2></div>
       ${opts.noToggle ? '' : '<button class="btn sm" id="cardToggle" aria-expanded="true">收起</button>'}</div>
+      <div class="chips"><span class="chip g${S.data.gradeRank(lv['项目调研等级'])}">${esc(lv['项目调研等级'])}</span><span class="chip">${esc(b['区域'])} · ${esc(b['街道'])}</span><span class="chip">${esc((c['异质性分类'] || {})['LanduseChange'] || '—')}</span><span class="chip">规划节点 <span class="lat">${v(t['规划节点'], '规划节点')}</span></span><span class="chip">完成节点 ${t['TOCompletion(year)'] == null || t['TOCompletion(year)'] === '' ? '无' : `<span class="lat">${v(t['TOCompletion(year)'], '完成节点')}</span>`}</span></div>
     ${none ? `<div class="note">本项目无有效近圈配对，网格等级来自周边其他项目。</div>` : ''}
     <div class="cardbd">
     ${grp('基本信息', `<table class="kv">${rows(b)}</table>`)}
