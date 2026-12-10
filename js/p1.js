@@ -3,12 +3,12 @@
 (function(S){
 const {$, $$, esc, fmt} = S;
 const P1 = S.p1 = {};
-const F = {grade:'', stage:'', type:'', core:'', a:0, b:0, e:0};
+const F = {grade:'', stage:'', type:'', core:'', surv:'', a:0, b:0, e:0};
 let LIST = [];   // 当前下拉框中的项目（已排序）
 
 function allProjects(){ return S.data.IDX.projects; }
 function passAdv(p){
-  return (!F.grade || p.grade === F.grade) && (!F.stage || p.s25 === F.stage) && (!F.type || p.utype === F.type) && (!F.core || p.core === F.core) &&
+  return (!F.grade || p.grade === F.grade) && (!F.stage || p.s25 === F.stage) && (!F.type || p.utype === F.type) && (!F.core || p.core === F.core) && (!F.surv || (F.surv === 'yes') === S.surv.has(p.pid)) &&
     (p.nA || 0) >= F.a && (p.nB || 0) >= F.b && (p.nE || 0) >= F.e;
 }
 function districts(){
@@ -31,7 +31,8 @@ function rebuild(keepPid){
   const pid = keepPid ?? S.cur.pid;
   const lbl = (p, i) => dist ? p.label.replace(/^\d+\./, (i + 1) + '.') : `${i + 1}. ${p.grade}｜${p.district}·${p.street}｜${p.name}（URU ${p.pid}）`;
   $('#selProj').innerHTML = (LIST.some(p => p.pid === pid) ? '' : `<option value="">${LIST.length ? '请选择项目' : '没有符合条件的项目'}</option>`) +
-    LIST.map((p, i) => `<option value="${p.pid}"${p.pid === pid ? ' selected' : ''}>${esc(lbl(p, i))}</option>`).join('');
+    LIST.map((p, i) => { const sv = S.isDesk() && S.surv.byPid.get(p.pid);
+      return `<option value="${p.pid}"${p.pid === pid ? ' selected' : ''}${sv ? ' class="osv"' : ''}>${esc((sv ? '✓ ' : '') + lbl(p, i) + (sv ? `（已调研 ${sv.last.slice(5)}${sv.n > 1 ? ' 等 ' + sv.n + ' 次' : ''}）` : ''))}</option>`; }).join('');
   const i = LIST.findIndex(p => p.pid === pid);
   $('#ppos').textContent = i >= 0 ? `${i + 1} / ${LIST.length}` : `共 ${LIST.length} 个`;
   const adv = Object.values(F).some(v => v);
@@ -42,7 +43,7 @@ P1.rebuild = rebuild;
 function bindAdv(){
   const types = [...new Set(allProjects().map(p => p.utype).filter(Boolean))];
   $('#fType').innerHTML = '<option value="">全部</option>' + types.map(t => `<option>${esc(t)}</option>`).join('');
-  const map = {fGrade:'grade', fStage:'stage', fType:'type', fCore:'core', fA:'a', fB:'b', fE:'e'};
+  const map = {fGrade:'grade', fStage:'stage', fType:'type', fCore:'core', fSurv:'surv', fA:'a', fB:'b', fE:'e'};
   Object.entries(map).forEach(([id, k]) => $('#' + id).addEventListener('input', e => { F[k] = e.target.type === 'number' ? (+e.target.value || 0) : e.target.value; rebuild(); }));
   $('#fReset').addEventListener('click', () => { Object.keys(F).forEach(k => F[k] = typeof F[k] === 'number' ? 0 : ''); Object.keys(map).forEach(id => { $('#' + id).value = $('#' + id).type === 'number' ? 0 : ''; }); rebuild(); });
 }

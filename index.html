@@ -26,6 +26,7 @@
     <span class="net" id="net" title="网络状态"></span>
     <span class="saved" id="saved" aria-live="polite">尚未记录</span>
     <nav class="menu" id="menu" aria-label="功能">
+      <button data-page="sum" class="dk">调研总览</button>
       <button data-page="plan" class="dk">调研日程</button>
       <button data-page="hist">历史调研</button>
       <button data-page="tr" class="dk">转写校对</button>
@@ -64,6 +65,7 @@
             <label>项目等级<select id="fGrade"><option value="">全部</option><option>一级</option><option>二级</option><option>三级</option><option>一般</option><option>无计分网格</option></select></label>
             <label>2025 年阶段<select id="fStage"><option value="">全部</option><option>规划前</option><option>实施期</option><option>完成后</option></select></label>
             <label>更新类型<select id="fType"><option value="">全部</option></select></label>
+            <label>调研状态<select id="fSurv"><option value="">全部</option><option value="no">未调研</option><option value="yes">已调研</option></select></label>
             <label>核心区<select id="fCore"><option value="">全部</option><option>是</option><option>否</option></select></label>
             <label>A 级至少<input type="number" id="fA" min="0" value="0" inputmode="numeric"></label>
             <label>B 级至少<input type="number" id="fB" min="0" value="0" inputmode="numeric"></label>
@@ -189,6 +191,7 @@
 <script src="js/data.js"></script>
 <script src="js/mirror.js"></script>
 <script src="js/maps.js"></script>
+<script src="js/surv.js"></script>
 <script src="js/p1.js"></script>
 <script src="js/rec.js"></script>
 <script src="js/p3.js"></script>

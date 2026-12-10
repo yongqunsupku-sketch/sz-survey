@@ -4,7 +4,7 @@
 const {$, $$, esc, fmt} = S;
 const PG = S.pages = {};
 let curPage = null;
-const TITLES = {hist:'历史调研', tr:'转写校对', set:'设置', rules:'分级标准说明', plan:'调研日程与现场包'};
+const TITLES = {hist:'历史调研', tr:'转写校对', set:'设置', rules:'分级标准说明', plan:'调研日程与现场包', sum:'调研总览'};
 PG.open = async (name, arg) => {
   curPage = name;
   $('#pgTitle').textContent = TITLES[name] || '';
@@ -13,7 +13,7 @@ PG.open = async (name, arg) => {
   $('#pgBody').scrollTop = 0;
   await (R[name] || (() => {}))(arg);
 };
-PG.close = () => { $('#page').hidden = true; document.body.classList.remove('pg-on'); curPage = null; $$('#page audio').forEach(a => a.pause()); };
+PG.close = () => { $('#page').hidden = true; document.body.classList.remove('pg-on'); if (curPage === 'sum' && sumMap){ sumMap.remove(); sumMap = null; } curPage = null; $$('#page audio').forEach(a => a.pause()); S.surv.refresh(); };
 PG.cur = () => curPage;
 const R = {};
 
@@ -243,6 +243,127 @@ R.plan = async () => {
   $$('[data-dinst]').forEach(b => b.onclick = async () => { await S.pack.generate(b.dataset.dinst, [+b.dataset.pid], 'install'); R.plan(); });
 };
 
+/* ---------- 调研总览（只在电脑端；Mac端修改十一） ---------- */
+let sumMap = null, DIST = null;
+const SRC = {mac:'Mac 记录', pkg:'调研包', man:'手工登记'};
+const fillOf = r => { const x = r && r.n ? r.v / r.n : 0; return x === 0 ? '#F4F3EF' : x < 0.05 ? '#F6D5CF' : x < 0.10 ? '#EE9A8C' : '#D2493A'; };
+const LABPOS = {'南山':[22.555, 113.935], '宝安':[22.67, 113.86], '大鹏':[22.6, 114.5], '龙岗':[22.70, 114.24], '盐田':[22.585, 114.27], '福田':[22.545, 114.05], '罗湖':[22.58, 114.135], '龙华':[22.69, 114.03], '光明':[22.76, 113.93], '坪山':[22.70, 114.36]};
+function projCen(pid){
+  const f = S.data.GEO_BY.get(pid); if (!f) return null;
+  let a = 0, b = 0, n = 0; const w = c => { if (typeof c[0] === 'number'){ a += c[0]; b += c[1]; n++; } else c.forEach(w); };
+  w(f.geometry.coordinates); return n ? [b / n, a / n] : null;
+}
+function sumStats(SV){
+  const P = S.data.IDX.projects, byP = SV.byPid;
+  const dists = [...new Set(P.map(p => p.district))].sort((a, b) => P.filter(p => p.district === b).length - P.filter(p => p.district === a).length);
+  const G = S.data.GRADES.filter(g => P.some(p => p.grade === g));
+  const rows = dists.map(d => { const L = P.filter(p => p.district === d), v = L.filter(p => byP.has(p.pid));
+    return {d, n:L.length, v:v.length, g:G.map(g => [v.filter(p => p.grade === g).length, L.filter(p => p.grade === g).length])}; });
+  const tg = G.map(g => [P.filter(p => p.grade === g && byP.has(p.pid)).length, P.filter(p => p.grade === g).length]);
+  return {P, byP, G, rows, tg};
+}
+R.sum = async () => {
+  if (!S.isDesk()){ $('#pgBody').innerHTML = '<div class="pad narrow"><p class="muted">调研总览请在电脑上打开。</p></div>'; return; }
+  $('#pgBody').innerHTML = '<div class="pad narrow muted">正在统计…</div>';
+  const SV = await S.surv.refresh();
+  if (curPage !== 'sum') return;
+  const {P, byP, G, rows, tg} = sumStats(SV);
+  const T = SV.tot, pct = (a, b) => b ? (a / b * 100).toFixed(1) + '%' : '—';
+  const nV = byP.size, ses = SV.list;
+  const note = !S.mac.ok ? '<p class="note small">现在是线上网址：只统计这个浏览器里的调研记录。要把“调研包”文件夹里的 zip 和手工登记一起算进来，请用 Mac 上的“城市更新实地调研系统.command”打开。</p>'
+    : SV.err ? `<p class="note small">${esc(SV.err)}，请确认 Mac 本地服务是最新版（重新双击“城市更新实地调研系统.command”）。</p>` : '';
+  $('#pgExtra').innerHTML = `<button class="btn sm" id="sMan">＋ 手工登记</button><button class="btn sm" id="sCsv">导出总览表（CSV）</button><button class="btn sm" id="sRf">刷新</button>`;
+  $('#pgBody').innerHTML = `<div class="sumw">
+    <div class="summap"><div id="smap" class="map"></div>
+      <div class="slegend"><b>区：已调研项目占比</b><span><i style="background:#F4F3EF"></i>0</span><span><i style="background:#F6D5CF"></i>&lt; 5%</span><span><i style="background:#EE9A8C"></i>5–10%</span><span><i style="background:#D2493A"></i>≥ 10%</span>
+        <b style="margin-left:10px">项目</b><span><i class="dot" style="background:#9AA0A6"></i>未调研</span><span><i class="dot" style="background:#1F3A93;border:1.5px solid #fff;box-shadow:0 0 0 1px #1F3A93"></i>已调研</span></div></div>
+    <div class="sumside">${note}
+      <div class="kpis">
+        <div class="kpi big"><div class="k">已调研项目</div><div class="v"><b class="lat">${nV}</b><span class="lat"> / ${P.length}</span></div><div class="s lat">${pct(nV, P.length)}</div></div>
+        <div class="kpi"><div class="k">调研次数</div><div class="v lat">${ses.length}</div></div>
+        <div class="kpi"><div class="k">到访网格</div><div class="v lat">${T.g}</div></div>
+        <div class="kpi"><div class="k">照片</div><div class="v lat">${T.p}</div></div>
+        <div class="kpi"><div class="k">访谈</div><div class="v lat">${T.i}</div></div>
+        <div class="kpi"><div class="k">录音</div><div class="v"><span class="lat">${(T.a / 3600).toFixed(1)}</span> 小时</div></div>
+        <div class="kpi"><div class="k">调研日期</div><div class="v sm lat">${SV.first ? esc(SV.first.slice(5)) + ' 至 ' + esc(SV.last.slice(5)) : '—'}</div><div class="k lat">${SV.first ? esc(SV.first.slice(0, 4) === SV.last.slice(0, 4) ? SV.first.slice(0, 4) : SV.first.slice(0, 4) + '–' + SV.last.slice(0, 4)) : ''}</div></div>
+      </div>
+      <h3 class="sh">分区</h3>
+      <table class="stab"><thead><tr><th>区</th><th>已调研 / 项目</th><th>占比</th>${G.map(g => `<th>${g}</th>`).join('')}</tr></thead><tbody>
+        ${rows.map(r => `<tr><td>${esc(r.d)}</td><td class="lat"><b>${r.v}</b> / ${r.n}</td><td><span class="bar"><i style="width:${Math.min(100, r.v / r.n * 100 * 5)}%"></i></span><span class="lat small">${pct(r.v, r.n)}</span></td>${r.g.map(([a, b]) => `<td class="lat ${a ? '' : 'muted'}">${a} / ${b}</td>`).join('')}</tr>`).join('')}
+        <tr class="tot"><td>合计</td><td class="lat"><b>${nV}</b> / ${P.length}</td><td class="lat small">${pct(nV, P.length)}</td>${tg.map(([a, b]) => `<td class="lat">${a} / ${b}</td>`).join('')}</tr>
+      </tbody></table>
+      <h3 class="sh">已调研清单 <span class="muted small">按日期，最近在前</span></h3>
+      ${ses.length ? `<table class="stab list"><thead><tr><th>日期</th><th>区</th><th>项目</th><th>网格</th><th>来源</th><th></th></tr></thead><tbody>
+        ${ses.map(s => `<tr><td class="lat">${esc(s.date || '—')}</td><td>${esc(s.district)}</td><td><button class="lnk" data-sgo="${s.pid}">${esc(s.name)}</button> <span class="lat muted small">URU ${s.pid}</span>${s.note ? `<div class="muted small">${esc(s.note)}</div>` : ''}</td><td class="lat">${s.g ?? '—'}</td><td><span class="chip src-${s.src}" title="${esc(s.file || '')}">${SRC[s.src]}</span></td><td>${s.src === 'man' ? `<button class="btn sm" data-sdel="${esc(s.reg_id)}">删除</button>` : ''}</td></tr>`).join('')}
+      </tbody></table>` : '<p class="muted">还没有调研过的项目。到访至少 1 个网格、或者手工登记后，这里会列出来。</p>'}
+    </div></div>`;
+  // 地图：深圳 10 区边界（由 100 米网格合成）＋ 项目点
+  if (sumMap){ sumMap.remove(); sumMap = null; }
+  sumMap = L.map('smap', {zoomControl:true, attributionControl:true, zoomSnap:0.25});
+  L.tileLayer(S.maps.LGC_BASE, {maxNativeZoom:16, maxZoom:18, attribution:'© Esri'}).addTo(sumMap);
+  sumMap.setView([22.65, 114.1], 10);
+  const rowOf = Object.fromEntries(rows.map(r => [r.d, r]));
+  try {
+    DIST = DIST || await S.data.getJSON('data/districts.json');
+    const lay = L.geoJSON(DIST, {interactive:false, style:f => ({color:'#5A5A5A', weight:1.4, fillColor:fillOf(rowOf[f.properties.name]), fillOpacity:0.72})}).addTo(sumMap);
+    sumMap.fitBounds(lay.getBounds(), {padding:[10, 10]});
+    DIST.features.forEach(f => { const r = rowOf[f.properties.name]; const pos = LABPOS[f.properties.name] || (c => [c.lat, c.lng])(L.geoJSON(f).getBounds().getCenter());
+      L.marker(pos, {interactive:false, keyboard:false, icon:L.divIcon({className:'dlab', html:`<b>${esc(f.properties.name)}</b><span class="lat">${r ? r.v : 0} / ${r ? r.n : 0}</span>`, iconSize:[80, 34], iconAnchor:[40, 17]})}).addTo(sumMap); });
+  } catch(e){ console.warn('区界', e); }
+  P.filter(p => !byP.has(p.pid)).forEach(p => { const c = projCen(p.pid); if (c) L.circleMarker(c, {radius:2.6, weight:0, fillColor:'#9AA0A6', fillOpacity:0.9}).bindTooltip(`${esc(p.name)}（URU ${p.pid}）未调研`).on('click', () => { PG.close(); S.app.go(p.pid); }).addTo(sumMap); });
+  P.filter(p => byP.has(p.pid)).forEach(p => { const c = projCen(p.pid), e = byP.get(p.pid); if (c) L.circleMarker(c, {radius:6, color:'#fff', weight:1.6, fillColor:'#1F3A93', fillOpacity:1}).bindTooltip(`${esc(p.name)}（URU ${p.pid}）已调研 ${e.n} 次，最近 ${esc(e.last || '—')}`).on('click', () => { PG.close(); S.app.go(p.pid); }).addTo(sumMap); });
+  setTimeout(() => sumMap && sumMap.invalidateSize(), 60);
+  $$('[data-sgo]').forEach(b => b.onclick = () => { PG.close(); S.app.go(+b.dataset.sgo); });
+  $$('[data-sdel]').forEach(b => b.onclick = async () => {
+    if (!await S.confirm2('删除这条手工登记？（只删登记，不影响其他调研记录）', '删除登记')) return;
+    try { await S.surv.saveManual({delete:b.dataset.sdel}); S.toast('已删除'); } catch(e){ S.toast('删除失败：' + e.message); }
+    R.sum();
+  });
+  $('#sRf').onclick = () => R.sum();
+  $('#sMan').onclick = () => manualDlg();
+  $('#sCsv').onclick = () => sumCsv(SV, {P, byP, G, rows, tg});
+};
+async function manualDlg(pre){
+  if (!S.mac.ok) return S.dialog({title:'手工登记', html:'<p>手工登记会写进 Mac 上的“实地调研数据库/调研登记/手工登记.csv”，需要从 Mac 的“城市更新实地调研系统.command”打开网页才能使用。</p>'});
+  const P = S.data.sortProjects(S.data.IDX.projects);
+  const opt = p => `URU ${p.pid} · ${p.district} · ${p.name}`;
+  const cur = S.cur.pid && S.data.byPid.get(S.cur.pid);
+  const f = pre || {p:cur ? opt(cur) : '', d:S.settings.date || S.today(), s:S.settings.surveyors || '', g:'', n:''};
+  const ok = await S.dialog({title:'手工登记（线下已调研、没有用网页记录的项目）', wide:true, html:`<div class="frm2" style="grid-template-columns:1fr 1fr">
+    <label style="grid-column:span 2">项目（可输入名称或 URU 编号搜索）<input id="mP" list="mPL" autocomplete="off" value="${esc(f.p)}" placeholder="例：783 或 元昇厂"></label>
+    <datalist id="mPL">${P.map(p => `<option value="${esc(opt(p))}"></option>`).join('')}</datalist>
+    <label>调研日期<input id="mD" type="date" value="${esc(f.d)}"></label>
+    <label>调研人<input id="mS" value="${esc(f.s)}" placeholder="多人用顿号分隔"></label>
+    <label style="grid-column:span 2">到访网格编号（可不填，多个用逗号分隔）<input id="mG" value="${esc(f.g)}" placeholder="例：156405, 156408"></label>
+    <label style="grid-column:span 2">备注<textarea id="mN" rows="2" placeholder="例：线下走访，未用现场包；照片在 iPhone 相册">${esc(f.n)}</textarea></label></div>
+    <p class="muted small">保存到 Mac“实地调研数据库/调研登记/手工登记.csv”；保存后这个项目就算“已调研”，在总览、项目下拉里同样显示。</p>`,
+    buttons:[{label:'取消', value:false}, {label:'保存登记', value:true, cls:'pri'}]});
+  const val = {p:$('#mP').value.trim(), d:$('#mD').value, s:$('#mS').value.trim(), g:$('#mG').value.trim(), n:$('#mN').value.trim()};
+  if (!ok) return;
+  const m = val.p.match(/^(?:URU\s*)?(\d+)/i);
+  let pid = m ? +m[1] : null;
+  if (!pid || !S.data.byPid.has(pid)){ const hit = P.filter(p => val.p && p.name.includes(val.p)); pid = hit.length === 1 ? hit[0].pid : null; }
+  if (!pid){ S.toast('没找到这个项目：请从列表里选，或输入 URU 编号'); return manualDlg(val); }
+  if (!val.d){ S.toast('请填调研日期'); return manualDlg(val); }
+  const grids = val.g.split(/[,，;；、\s]+/).filter(Boolean);
+  try {
+    await S.surv.saveManual({reg_id:'M' + Date.now().toString(36), URU_ID:pid, survey_date:val.d, surveyors:S.splitNames(val.s).join('、'), grids:grids.join(','), note:val.n, created_at:S.isoLocal()});
+    S.toast(`已登记：URU ${pid}　${val.d}`);
+  } catch(e){ S.toast('保存失败：' + e.message); return manualDlg(val); }
+  if (curPage === 'sum') R.sum(); else S.surv.refresh();
+}
+function sumCsv(SV, st){
+  const q = x => { const t = x == null ? '' : String(x); return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const line = a => a.map(q).join(',');
+  const out = ['\ufeff' + line(['表', '区', '已调研项目', '项目总数', '占比', ...st.G])];
+  st.rows.forEach(r => out.push(line(['分区', r.d, r.v, r.n, r.n ? (r.v / r.n * 100).toFixed(1) + '%' : '', ...r.g.map(([a, b]) => `${a}/${b}`)])));
+  out.push(line(['分区', '合计', st.byP.size, st.P.length, (st.byP.size / st.P.length * 100).toFixed(1) + '%', ...st.tg.map(([a, b]) => `${a}/${b}`)]));
+  out.push('');
+  out.push(line(['清单', '调研日期', '区', '街道', '等级', 'URU_ID', '项目名称', '到访网格', '照片', '访谈', '录音分钟', '调研人', '来源', '记录编号或文件', '备注']));
+  SV.list.forEach(s => out.push(line(['清单', s.date, s.district, s.street, s.grade, s.pid, s.name, s.g ?? '', s.p || 0, s.i || 0, s.a ? (s.a / 60).toFixed(1) : 0, (s.surveyors || []).join('、'), SRC[s.src], s.src === 'pkg' ? s.file : s.src === 'man' ? s.reg_id : s.sid, s.note || ''])));
+  S.saveBlob(new Blob([out.join('\r\n') + '\r\n'], {type:'text/csv'}), `调研总览_${S.ymd(S.today())}.csv`);
+}
+
 PG.init = () => {
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-page]'); if (!b) return;
@@ -259,5 +380,7 @@ PG.init = () => {
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && curPage && $('#dlg').hidden) PG.close(); });
   S.on('history', () => { if (curPage === 'hist') R.hist(); });
   S.on('schedule', () => { if (curPage === 'plan') R.plan(); });
+  S.on('history', () => S.surv.refresh());
+  S.surv.refresh();
 };
 })(window.S);
