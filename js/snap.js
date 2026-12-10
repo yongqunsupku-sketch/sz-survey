@@ -120,27 +120,28 @@ SN.line = (ctx, P, coords, st) => {
 };
 SN.route = (ctx, P, pts, opts={}) => {
   if (!pts.length) return;
+  const k = opts.k || 1;  /* 总览路线图放大 1.4 倍，报告里的图不变 */
   const xy = pts.map(([lat, lng]) => P(lat, lng));
   const path = () => { ctx.beginPath(); xy.forEach(([a, b], i) => i ? ctx.lineTo(a, b) : ctx.moveTo(a, b)); };
-  path(); ctx.strokeStyle = opts.planned ? 'rgba(138,122,42,.45)' : 'rgba(30,33,36,.8)'; ctx.lineWidth = opts.planned ? 6 : 8; ctx.stroke();
-  path(); ctx.strokeStyle = opts.planned ? S.maps.PLAN : S.maps.ROUTE; ctx.lineWidth = opts.planned ? 3.5 : 4.5; ctx.setLineDash(opts.planned ? [8, 8] : [14, 8]); ctx.stroke(); ctx.setLineDash([]);
+  path(); ctx.strokeStyle = opts.planned ? 'rgba(138,122,42,.45)' : 'rgba(30,33,36,.8)'; ctx.lineWidth = (opts.planned ? 6 : 8) * k; ctx.stroke();
+  path(); ctx.strokeStyle = opts.planned ? S.maps.PLAN : S.maps.ROUTE; ctx.lineWidth = (opts.planned ? 3.5 : 4.5) * k; ctx.setLineDash((opts.planned ? [8, 8] : [14, 8]).map(v => v * k)); ctx.stroke(); ctx.setLineDash([]);
   if (!opts.planned) for (let i = 0; i + 1 < xy.length; i++){
     const [a, b] = xy[i], [c, d] = xy[i+1], ang = Math.atan2(d - b, c - a), mx = (a + c)/2, my = (b + d)/2;
-    ctx.save(); ctx.translate(mx, my); ctx.rotate(ang); ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(-7, -7); ctx.lineTo(-7, 7); ctx.closePath();
+    ctx.save(); ctx.translate(mx, my); ctx.rotate(ang); ctx.beginPath(); ctx.moveTo(9 * k, 0); ctx.lineTo(-7 * k, -7 * k); ctx.lineTo(-7 * k, 7 * k); ctx.closePath();
     ctx.fillStyle = S.maps.ROUTE; ctx.strokeStyle = '#1E2124'; ctx.lineWidth = 1.5; ctx.fill(); ctx.stroke(); ctx.restore();
   }
   xy.forEach(([a, b], i) => {
-    ctx.beginPath(); ctx.arc(a, b, 13, 0, Math.PI*2); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#111'; ctx.stroke();
-    ctx.fillStyle = '#111'; ctx.font = 'bold 16px "Times New Roman", Times, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(i + 1), a, b + 1);
+    ctx.beginPath(); ctx.arc(a, b, 13 * k, 0, Math.PI*2); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#111'; ctx.stroke();
+    ctx.fillStyle = '#111'; ctx.font = `bold ${Math.round(16 * k)}px "Times New Roman", Times, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(i + 1), a, b + 1);
   });
 };
-SN.furniture = (ctx, P, zf, W, H, attr) => {
+SN.furniture = (ctx, P, zf, W, H, attr, cen) => {  /* cen：画面中心（总览路线图传入，比例尺按中心纬度算）；不传时报告里的图保持原样 */
   // 指北针
   ctx.save(); ctx.translate(40, 52); ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillRect(-20, -34, 40, 58);
   ctx.beginPath(); ctx.moveTo(0, -26); ctx.lineTo(10, 8); ctx.lineTo(0, 1); ctx.lineTo(-10, 8); ctx.closePath(); ctx.fillStyle = '#1E2124'; ctx.fill();
   ctx.font = '16px "Times New Roman", Times, serif'; ctx.textAlign = 'center'; ctx.fillText('N', 0, 22); ctx.restore();
   // 比例尺
-  const c = CRS.pointToLatLng(L.point(W/2, H/2), zf), mpp = 40075016.686 * Math.cos(c.lat * Math.PI/180) / Math.pow(2, zf + 8);
+  const c = cen || CRS.pointToLatLng(L.point(W/2, H/2), zf), mpp = 40075016.686 * Math.cos(c.lat * Math.PI/180) / Math.pow(2, zf + 8);
   const cand = [50, 100, 200, 250, 500, 1000, 2000]; let m = cand[0]; for (const x of cand) if (x / mpp <= 220) m = x;
   const px = m / mpp, x0 = W - px - 30, y0 = H - 46;
   ctx.fillStyle = 'rgba(255,255,255,.88)'; ctx.fillRect(x0 - 10, y0 - 22, px + 20, 36);

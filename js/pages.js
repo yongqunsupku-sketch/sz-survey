@@ -272,6 +272,77 @@ function sumStats(SV){
   const tg = G.map(g => [P.filter(p => p.grade === g && byP.has(p.pid)).length, P.filter(p => p.grade === g).length]);
   return {P, byP, G, rows, tg};
 }
+/* Mac端修改二十六：总览“调研路线图”——按这次调研的网格和路线顺序，画法同导出的“地图一 放大与调研路线” */
+async function routeOf(x){
+  if (x.src === 'mac'){
+    const r = await S.store.get('sessions', x.sid); if (!r) return null;
+    const vs = (r.grid_visits || []).filter(v => !v.deleted), ids = vs.map(v => v.Cell_UniqueID), set = new Set(ids);
+    let o = ((r.route || {}).order || []).filter(id => set.has(id)), how = 'arr';
+    if (!o.length){ o = vs.slice().sort((a, b) => String(a.added_at || '').localeCompare(String(b.added_at || ''))).map(v => v.Cell_UniqueID); how = 'add'; }
+    return {grids:ids, order:o, planned:((r.route || {}).planned_order || []), how};
+  }
+  const ids = (x.grids || []).map(Number).filter(Boolean), set = new Set(ids);
+  let o = (x.route || []).filter(id => set.has(id)), how = 'arr';
+  if (!o.length){ o = ids.slice(); how = x.src === 'man' ? 'man' : 'add'; }
+  return {grids:ids, order:o, planned:[], how};
+}
+async function routeFig(x, rt){
+  const M = S.maps, CAT = M.COL, d = await S.data.build(x.pid);
+  const pts = ids => ids.map(id => d.byId.get(id)).filter(Boolean).map(f => [f.properties.c[1], f.properties.c[0]]);
+  const ro = pts(rt.order), rp = pts(rt.planned);
+  // 范围：项目红线 ＋ 这次到访的网格，四周各留约 200 米（2 个网格）看周边
+  const sel = d.nearby.features.find(f => f.properties.selected), b2 = d.bbox2km;
+  let b = sel ? L.geoJSON(sel).getBounds() : L.latLngBounds([b2[1], b2[0]], [b2[3], b2[2]]).pad(-0.4);
+  for (const id of rt.grids){ const f = d.byId.get(id); if (f) b = b.extend(L.geoJSON(f).getBounds()); }
+  const c0 = b.getCenter(), mLat = 111320, mLng = 111320 * Math.cos(c0.lat * Math.PI / 180), pad = 200;
+  b = L.latLngBounds([b.getSouth() - pad / mLat, b.getWest() - pad / mLng], [b.getNorth() + pad / mLat, b.getEast() + pad / mLng]);
+  // 画布大小：每个 100 米网格约 64 像素，保证网格编码看得清
+  const PPC = 64, wm = (b.getEast() - b.getWest()) * mLng, hm = (b.getNorth() - b.getSouth()) * mLat;
+  const W = Math.max(1600, Math.min(3600, Math.round(wm / 100 * PPC))), H = Math.max(1200, Math.min(3000, Math.round(hm / 100 * PPC)));
+  let len = 0, prev = null; for (const id of rt.order){ const f = d.byId.get(id); if (!f) continue; const q = f.properties.xy; if (prev) len += Math.hypot(q[0] - prev[0], q[1] - prev[1]); prev = q; }
+  const vis = new Set(rt.grids), DARK = new Set(['A', 'E', 'CMP']);
+  const r = await S.snap.render({bounds:b, W, H, layers:[{url:M.LGC_BASE, maxNative:16, mk:'lgc'}, {url:M.LGC_REF, maxNative:16, mk:'ref', optional:true}], draw:(ctx, P, z, W, H) => {
+    for (const f of d.grids.features){ const c = f.properties.cat;
+      if (c === 'D') S.snap.geom(ctx, P, f.geometry, {fill:'#F2F2F2', fillOpacity:0.75, stroke:'#BDBDBD', width:0.5});
+      else if (c.startsWith('X')) S.snap.geom(ctx, P, f.geometry, {fill:'#FFFFFF', fillOpacity:0.45, stroke:'#C8C8C8', width:0.4});
+      else S.snap.geom(ctx, P, f.geometry, {fill:CAT[c], fillOpacity:0.9, stroke:'#FFFFFF', width:0.8}); }
+    for (const f of d.buffers.features) S.snap.geom(ctx, P, f.geometry, {stroke:'#404040', width:1.4, dash: f.properties.ring === '1km' ? [10, 5] : [2, 5]});
+    for (const f of d.nearby.features){ const p = f.properties;
+      if (p.selected) S.snap.geom(ctx, P, f.geometry, {stroke:M.RED, width:4, dash:[12, 7], fill:M.RED, fillOpacity:0.18});
+      else if (p.ptype === 'main') S.snap.geom(ctx, P, f.geometry, {stroke:M.RED, width:2.4, dash:[8, 6], fill:M.RED, fillOpacity:0.12});
+      else S.snap.geom(ctx, P, f.geometry, {stroke:'#7A7A7A', width:1.6, dash:[6, 5], fill:'#9E9E9E', fillOpacity:0.10}); }
+    // 所有网格写编码（剔除的不写）；到访网格黑框、编码加粗写在下方，中心留给路线编号
+    const [ax] = P(c0.lat, c0.lng), [bx] = P(c0.lat, c0.lng + 100 / mLng), cpx = Math.abs(bx - ax), fs = Math.max(9, Math.min(15, Math.round(cpx * 0.21)));
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    if (cpx >= 40) for (const f of d.grids.features){ const p = f.properties; if (p.cat.startsWith('X') || vis.has(p.id)) continue;
+      const [a, e] = P(p.c[1], p.c[0]); if (a < -40 || e < -40 || a > W + 40 || e > H + 40) continue;
+      ctx.font = `${fs}px "Times New Roman", Times, serif`; ctx.fillStyle = DARK.has(p.cat) ? '#FFFFFF' : '#333'; ctx.fillText(String(p.id), a, e); }
+    for (const id of rt.grids){ const f = d.byId.get(id); if (f) S.snap.geom(ctx, P, f.geometry, {stroke:'#111', width:3}); }
+    if (rp.length) S.snap.route(ctx, P, rp, {planned:true, k:1.4});
+    if (ro.length) S.snap.route(ctx, P, ro, {k:1.4});
+    for (const id of rt.grids){ const f = d.byId.get(id); if (!f) continue; const [a, e] = P(f.properties.c[1], f.properties.c[0]);
+      ctx.font = `bold ${fs + 1}px "Times New Roman", Times, serif`; ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.strokeText(String(id), a, e + cpx * 0.37); ctx.fillStyle = '#111'; ctx.fillText(String(id), a, e + cpx * 0.37); }
+    S.snap.furniture(ctx, P, z, W, H, M.ATTR_LGC, b.getCenter()); }});
+  return {canvas:r.canvas, len:Math.round(len)};
+}
+async function routeDlg(x){
+  const rt = await routeOf(x); if (!rt || !rt.grids.length) return S.toast('这次调研没有网格');
+  S.busy && S.busy(true, '正在生成调研路线图…');
+  let fig; try { fig = await routeFig(x, rt); } catch(e){ console.error(e); S.busy && S.busy(false); return S.toast('生成失败：' + e.message); }
+  S.busy && S.busy(false);
+  const url = fig.canvas.toDataURL('image/png');
+  const HOW = {arr:'按到达打卡时间（或在“路线”里手动调过的顺序）', add:'这次调研没有到达打卡，按添加网格的顺序', man:'手工登记没有到达时间，按登记时填写网格的顺序'};
+  const name = `调研路线图_URU${x.pid}_${String(x.name).slice(0, 20)}_${x.date || ''}.png`.replace(/[\\/:*?"<>|\s]/g, '');
+  const b = await S.dialog({title:`调研路线图　${x.name}`, wide:true,
+    html:`<div class="muted small" style="margin-bottom:6px">URU ${x.pid}　·　${esc(x.date || '—')}　·　网格 <span class="lat">${rt.grids.length}</span> 个　·　路线全长约 <span class="lat">${fig.len}</span> 米（网格中心连线）</div>
+      <img src="${url}" style="width:100%;border:1px solid var(--line);border-radius:6px;display:block">
+      <div class="muted small" style="margin-top:6px">路线顺序：${HOW[rt.how]}。画法与导出报告里的“地图一 放大与调研路线”相同：黄色实线＋箭头为实际路线，编号为到访顺序，黑框为到访网格${rt.planned.length ? '，浅黄虚线为计划路线' : ''}。</div>`,
+    buttons:[{label:'关闭', value:0}, {label:'保存 PNG', value:1, cls:'pri'}]});
+  if (b !== 1) return;
+  const blob = await S.snap.toBlob(fig.canvas);
+  const r = await S.saveBlob(blob, name, {dir:'路线图', share:false});
+  S.toast(r && r.how === 'mac' ? '已保存到 ' + r.path : '已下载 ' + name);
+}
 R.sum = async () => {
   if (!S.isDesk()){ $('#pgBody').innerHTML = '<div class="pad narrow"><p class="muted">调研总览请在电脑上打开。</p></div>'; return; }
   $('#pgBody').innerHTML = '<div class="pad narrow muted">正在统计…</div>';
@@ -303,8 +374,8 @@ R.sum = async () => {
         <tr class="tot"><td>合计</td><td class="lat"><b>${nV}</b> / ${P.length} <span class="allp">/ ${ALLT}</span></td><td class="lat small">${pct(nV, P.length)}</td>${tg.map(([a, b]) => `<td class="lat">${a} / ${b}</td>`).join('')}</tr>
       </tbody></table>
       <h3 class="sh">已调研清单 <span class="muted small">按日期，最近在前</span></h3>
-      ${ses.length ? `<table class="stab list"><thead><tr><th>日期</th><th>区</th><th>项目</th><th>网格</th><th>来源</th><th></th></tr></thead><tbody>
-        ${ses.map(s => `<tr><td class="lat">${esc(s.date || '—')}</td><td>${esc(s.district)}</td><td><button class="lnk" data-sgo="${s.pid}">${esc(s.name)}</button> <span class="lat muted small">URU ${s.pid}</span>${s.mode === '补录' ? `<div class="muted small">照片 <span class="lat">${s.p || 0}</span> · 访谈 <span class="lat">${s.i || 0}</span></div>` : s.src === 'man' ? '<div class="muted small">只登记</div>' : ''}${s.note ? `<div class="muted small">${esc(s.note)}</div>` : ''}</td><td class="lat">${s.g ?? '—'}</td><td><span class="chip src-${s.mode === '补录' ? 'bl' : s.src}" title="${esc(s.mode === '补录' ? SRC[s.src] + (s.file ? '：' + s.file : '') : s.file || '')}">${srcName(s)}</span></td><td class="nowrap">${s.src === 'man' ? `<button class="btn sm pri" data-sbl="${esc(s.reg_id)}">补录材料</button><button class="btn sm" data-sdel="${esc(s.reg_id)}">删除</button>` : s.src === 'mac' ? `${s.mode === '补录' ? `<button class="btn sm" data-sopen="${esc(s.sid)}">打开</button>` : ''}<button class="btn sm" data-sdelm="${esc(s.sid)}">删除</button>` : ''}</td></tr>`).join('')}
+      ${ses.length ? `<table class="stab list"><thead><tr><th>日期</th><th>区</th><th>项目</th><th>调研路线图</th><th>网格</th><th>来源</th><th></th></tr></thead><tbody>
+        ${ses.map((s, i) => `<tr><td class="lat">${esc(s.date || '—')}</td><td>${esc(s.district)}</td><td><button class="lnk" data-sgo="${s.pid}">${esc(s.name)}</button> <span class="lat muted small">URU ${s.pid}</span>${s.mode === '补录' ? `<div class="muted small">照片 <span class="lat">${s.p || 0}</span> · 访谈 <span class="lat">${s.i || 0}</span></div>` : s.src === 'man' ? '<div class="muted small">只登记</div>' : ''}${s.note ? `<div class="muted small">${esc(s.note)}</div>` : ''}</td><td>${s.g >= 1 ? `<button class="btn sm" data-sroute="${i}">生成</button>` : '<span class="muted">—</span>'}</td><td class="lat">${s.g ?? '—'}</td><td><span class="chip src-${s.mode === '补录' ? 'bl' : s.src}" title="${esc(s.mode === '补录' ? SRC[s.src] + (s.file ? '：' + s.file : '') : s.file || '')}">${srcName(s)}</span></td><td class="nowrap">${s.src === 'man' ? `<button class="btn sm pri" data-sbl="${esc(s.reg_id)}">补录材料</button><button class="btn sm" data-sdel="${esc(s.reg_id)}">删除</button>` : s.src === 'mac' ? `${s.mode === '补录' ? `<button class="btn sm" data-sopen="${esc(s.sid)}">打开</button>` : ''}<button class="btn sm" data-sdelm="${esc(s.sid)}">删除</button>` : ''}</td></tr>`).join('')}
       </tbody></table>` : '<p class="muted">还没有调研过的项目。到访至少 1 个网格、写了调研发现、或者手工登记后，这里会列出来。</p>'}
     </div></div>`;
   // 地图：深圳 10 区边界（由 100 米网格合成）＋ 项目点
@@ -353,6 +424,7 @@ R.sum = async () => {
   $$('[data-sbl]').forEach(b => b.onclick = async () => { const m = ses.find(x => x.src === 'man' && x.reg_id === b.dataset.sbl); if (!m) return; PG.close();
     await S.p3.startBulu({pid:m.pid, date:m.date, surveyors:(m.surveyors || []).join('、'), grids:m.grids || [], reg_id:m.reg_id, note:m.note}); });
   $$('[data-sopen]').forEach(b => b.onclick = async () => { PG.close(); await S.app.openSession(b.dataset.sopen); S.app.show('grid'); });
+  $$('[data-sroute]').forEach(b => b.onclick = () => routeDlg(ses[+b.dataset.sroute]));
   $('#sRf').onclick = () => R.sum();
   $('#sMan').onclick = () => manualDlg();
   $('#sPkg').onclick = () => pkgDlg();
