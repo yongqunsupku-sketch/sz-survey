@@ -113,7 +113,16 @@ async function macInfo(){
 }
 function sw(){
   if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
-  try { navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW', e)); } catch(e){ console.warn('SW 不可用', e); }
+  /* 网页改版后：离线服务先给缓存里的旧版、后台装好新版并接管。打开后还没动过页面就自动刷新一次，
+     第一次打开就是新版；已经开始操作（输入、点击）则不打断，只提示 */
+  const had = !!navigator.serviceWorker.controller; let used = false, done = false;
+  ['pointerdown', 'keydown', 'input'].forEach(ev => document.addEventListener(ev, () => { used = true; }, {capture:true, once:true}));
+  navigator.serviceWorker.addEventListener('controllerchange', async () => {
+    if (!had || done) return; done = true;
+    if (!used){ try { await S.flush(); } catch(e){} location.reload(); }
+    else S.toast('网页已更新到新版本，重新打开网页后生效', {ms:6000});
+  });
+  try { navigator.serviceWorker.register('sw.js', {updateViaCache:'none'}).catch(e => console.warn('SW', e)); } catch(e){ console.warn('SW 不可用', e); }
 }
 
 /* ---------- 快捷键（电脑端） ---------- */
