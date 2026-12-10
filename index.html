@@ -18,13 +18,13 @@
 <body class="lay-desk">
 <header class="top" id="top">
   <div class="brand">
-    <svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="12" height="12" fill="none" stroke="#E3001B" stroke-width="2" stroke-dasharray="3 2"/><circle cx="8" cy="8" r="2" fill="#1E2124"/></svg>
+    <img class="blogo" src="icon-180.png" width="24" height="24" alt="" aria-hidden="true">
     <span class="bname">深圳实地调研</span>
   </div>
   <div class="tproj" id="tproj">载入中…</div>
   <div class="tright">
     <span class="net" id="net" title="网络状态"></span>
-    <span class="saved" id="saved" aria-live="polite"></span>
+    <span class="saved" id="saved" aria-live="polite">尚未记录</span>
     <nav class="menu" id="menu" aria-label="功能">
       <button data-page="plan" class="dk">调研日程</button>
       <button data-page="hist">历史调研</button>
@@ -44,7 +44,7 @@
         <div class="frm2">
           <label>日期<input type="date" id="s_date"></label>
           <label>白天/夜间<select id="s_tod"><option>白天</option><option>夜间</option></select></label>
-          <label class="w2">调研人（多人用顿号分隔）<input id="s_who" placeholder="如：苏永群、李玲" autocomplete="off"></label>
+          <label class="w2">调研人（多人用顿号分隔）<input id="s_who" placeholder="如：调研员A、调研员B" autocomplete="off"></label>
           <label class="w2">天气<input id="s_weather" placeholder="如：晴 24℃" autocomplete="off"></label>
         </div>
       </section>
@@ -81,14 +81,14 @@
   <!-- 第二部分 -->
   <main class="col colM view" data-v="map" id="colM">
     <div class="mtabs" role="tablist">
-      <button role="tab" class="mtab on" data-mt="m1">地图一 网格等级</button>
-      <button role="tab" class="mtab" data-mt="m2">地图二 历史影像</button>
+      <button role="tab" class="mtab" data-mt="m1">地图一 网格等级</button>
+      <button role="tab" class="mtab on" data-mt="m2">地图二 历史影像</button>
       <span class="dk mlay"><span class="muted small">版式</span>
         <span class="seg" id="mlay"><button data-ml="both" class="on">两图</button><button data-ml="m1">地图一</button><button data-ml="m2">地图二</button></span>
         <button class="btn sm" id="togL" title="收起或展开左栏（快捷键 [ ）">左栏</button><button class="btn sm" id="togR" title="收起或展开右栏（快捷键 ] ）">右栏</button>
       </span>
     </div>
-    <div class="maps" id="maps" data-mt="m1" data-ml="both">
+    <div class="maps" id="maps" data-mt="m2" data-ml="both">
       <section class="panel p1" aria-label="地图一 网格等级">
         <div class="ph">
           <h2>地图一　网格等级</h2>
@@ -97,7 +97,7 @@
             <label class="chk"><input type="checkbox" id="showD1" checked> D 级</label>
             <label class="chk"><input type="checkbox" id="showRt" checked> 路线</label>
             <label class="rng">项目<input type="range" id="pop1" min="0" max="100" step="5" value="25"><output id="pop1v">25%</output></label>
-            <button class="btn sm gps" id="gps1" title="显示我的位置">定位</button>
+            <button class="btn sm gps" id="gps1" title="显示我的位置">定位</button><button class="btn sm ctr" id="ctr1" title="回到本项目">项目居中</button>
           </div>
         </div>
         <div class="m1body">
@@ -112,7 +112,7 @@
           <div class="tools">
             <label class="chk"><input type="checkbox" id="showD2"> D 级</label>
             <label class="chk"><input type="checkbox" id="showLab2" checked> 网格编号</label>
-            <button class="btn sm gps" id="gps2" title="显示我的位置">定位</button>
+            <button class="btn sm gps" id="gps2" title="显示我的位置">定位</button><button class="btn sm ctr" id="ctr2" title="回到本项目">项目居中</button>
           </div>
         </div>
         <div class="m2body">

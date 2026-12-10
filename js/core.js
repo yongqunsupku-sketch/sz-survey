@@ -92,7 +92,7 @@ function markSaved(iso){
   const el = $('#saved');
   if (!el) return;
   if (S.store.kind === 'memory') el.innerHTML = `<span class="warn">预览：不保存</span>`;
-  else el.textContent = iso ? `已保存 ${hms(iso)}` : '';
+  else el.textContent = iso ? `已保存 ${hms(iso)}` : '尚未记录';
 }
 async function flush(){
   clearTimeout(saveT); saveT = null;

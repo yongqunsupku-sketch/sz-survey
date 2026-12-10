@@ -251,8 +251,8 @@ async function render(){
   el.innerHTML = `<div class="pad">
     <h2 class="vt">第三部分　网格调研记录</h2>
     <div class="addg"><select id="gsel" aria-label="选择调研网格">${selectHtml()}</select><button class="btn pri" id="gadd">添加</button></div>
-    <label class="chk"><input type="checkbox" id="gshowD"${showD ? ' checked' : ''}> 显示 D 级</label>
-    <span class="muted small">也可以在地图上点网格，选“设为调研网格”。</span>
+    <div class="gopt"><label class="chk"><input type="checkbox" id="gshowD"${showD ? ' checked' : ''}> 显示 D 级</label>
+    <span class="muted small">也可以在地图上点网格，选“设为调研网格”。</span></div>
     ${!s && planN ? `<div class="note">本项目有 ${planN} 个筛查计划网格。<button class="btn sm pri" id="gstart">开始本项目调研（载入计划网格）</button></div>` : ''}
     ${!s && !planN ? `<p class="muted">还没有调研网格。添加第一个网格后自动开始本项目的调研记录。</p>` : ''}
     <div class="gcards">${cards.join('')}</div></div>`;

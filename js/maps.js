@@ -8,8 +8,8 @@ const RED = '#E3001B', RED_IMG = '#FF2A2A', ROUTE = '#FDFA05', PLAN = '#F3E28B';
 const LGC_BASE = 'https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}';
 const LGC_REF  = 'https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}';
 const WB = r => `https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/${r}/{z}/{y}/{x}`;
-const ATTR_LGC = 'Basemap: Esri Light Gray Canvas (Esri, HERE, Garmin, © OpenStreetMap contributors)';
-const ATTR_WB = 'Imagery: Esri World Imagery Wayback';
+const ATTR_LGC = '© Esri, HERE, Garmin, OSM';
+const ATTR_WB = '© Esri Wayback';
 let projOp1 = 0.25, projOp2 = 0.12, gridOp = 0.35, imgOp = 1, showD1 = true, showD2 = false, showLab2 = true, showRt = true;
 const M = S.maps = {COL, KEY, RED, ROUTE, PLAN, LGC_BASE, LGC_REF, WB, ATTR_LGC, ATTR_WB, D:null};
 
@@ -63,7 +63,7 @@ function addPatterns(map, sfx){
 }
 function northControl(pos='topleft'){
   const C = L.Control.extend({onAdd(){ const d = L.DomUtil.create('div', 'north');
-    d.innerHTML = '<svg width="14" height="18" viewBox="0 0 14 18" aria-hidden="true"><path d="M7 1 L12 15 L7 11.5 L2 15 Z" fill="#1E2124"/></svg>N'; d.title = '指北针'; return d; }});
+    d.innerHTML = '<svg width="10" height="13" viewBox="0 0 14 18" aria-hidden="true"><path d="M7 1 L12 15 L7 11.5 L2 15 Z" fill="#1E2124"/></svg><span>N</span>'; d.title = '指北针'; return d; }});
   return new C({position:pos});
 }
 function gridStyleFull(f, showD, sfx){
@@ -154,8 +154,8 @@ M.init = () => {
   M.tileLayer(LGC_BASE, {maxNativeZoom:16, maxZoom:19, attribution:ATTR_LGC, badge:'low1'}).addTo(dt);
   dtR = addPatterns(dt, 'dt');
   M.tileLayer(LGC_REF, {maxNativeZoom:16, maxZoom:19, pane:'overlayPane'}).addTo(dt);
-  L.control.scale({imperial:false, maxWidth:140, position:'bottomright'}).addTo(dt);
-  northControl('topleft').addTo(dt);
+  L.control.scale({imperial:false, maxWidth:90, position:'bottomleft'}).addTo(dt);
+  northControl('bottomleft').addTo(dt);
   dtLab = labelLayer(dt, {minZoomKey:15.75, minZoomD:17, minZoomProj:15, showD:() => showD1});
 
   ov = L.map('ov', {center:SZ, zoom:11, zoomControl:false, attributionControl:false, dragging:false, scrollWheelZoom:false,
@@ -169,8 +169,8 @@ M.init = () => {
   M.tileLayer(LGC_BASE, {maxNativeZoom:16, maxZoom:19}).addTo(hi);
   hi.createPane('imagery'); hi.getPane('imagery').style.zIndex = 250;
   hiR = addPatterns(hi, 'hi');
-  L.control.scale({imperial:false, maxWidth:140, position:'bottomright'}).addTo(hi);
-  northControl('topleft').addTo(hi);
+  L.control.scale({imperial:false, maxWidth:90, position:'bottomleft'}).addTo(hi);
+  northControl('bottomleft').addTo(hi);
   hiLab = labelLayer(hi, {minZoomKey:15.75, minZoomD:17, minZoomProj:15, showD:() => showD2, yellow:true, enabled:() => showLab2});
 
   dt.createPane('route'); dt.getPane('route').style.zIndex = 450;
@@ -303,7 +303,7 @@ function setStop(i, force){
     imgLayer = null; if (old) hi.removeLayer(old);
     $('#gapnote').hidden = false;
     $('#gapnote').innerHTML = `${esc(s.label)} 年暂无 Wayback 影像<br><small>待吉林一号补充（下载范围：项目红线外 2 km）</small>`;
-    $('#imginfo').innerHTML = `<b>${esc(s.label)} 年</b> · 吉林一号（待补充）`;
+    $('#imginfo').innerHTML = `<b class="l">${esc(s.label)}</b> · 缺影像`;
     $('#tlcur').innerHTML = `<span class="lat">${esc(s.label)}</span> <span class="zh">缺影像</span>`;
   } else {
     $('#gapnote').hidden = true;
@@ -311,7 +311,7 @@ function setStop(i, force){
     if (!hi.hasLayer(Lx)) Lx.addTo(hi);
     imgLayer = Lx;
     if (old && old !== Lx){ const rm = () => { if (old !== imgLayer && hi.hasLayer(old)) hi.removeLayer(old); }; Lx.once('load', rm); setTimeout(rm, 1500); }
-    $('#imginfo').innerHTML = `<b>${esc(s.src)}</b><br>拍摄：<span class="l">${esc(s.date)}</span>${s.res ? ` · 分辨率 <span class="l">${s.res} m</span>` : ''} · 期次 <span class="l">${esc(s.rel_date)}</span>`;
+    $('#imginfo').innerHTML = `<b class="l">${s.key === 'pre2014' ? '2014-02 以前' : esc(s.date)}</b> · ${s.jl1 ? '吉林一号' : 'Wayback'}`;
     $('#tlcur').innerHTML = s.key === 'pre2014' ? `<span class="zh">2014-02 以前（拍摄日期不详）</span>` : `${esc(s.date)}`;
   }
 }
@@ -341,6 +341,8 @@ function controls(){
     $$('[data-view]').forEach(x => x.classList.toggle('on', x === b));
     dt.fitBounds(viewRange(+b.dataset.view), {animate:true});
   }));
+  $('#ctr1').onclick = () => { if (!selBounds) return; $$('[data-view]').forEach(x => x.classList.toggle('on', x.dataset.view === '500')); dt.fitBounds(viewRange(500), {animate:true}); };
+  $('#ctr2').onclick = () => { if (selBounds) hi.fitBounds(viewRange(500), {animate:true}); };
   ['gps1', 'gps2'].forEach(id => $('#' + id).addEventListener('click', async () => {
     S.toast('正在定位…');
     const p = await S.getPos(12000);
