@@ -459,7 +459,7 @@ M.focusCell = id => {
 /* ---------- 图例 ---------- */
 function legend(){
   const lg = (sw, t) => `<span class="lg">${sw}${t}</span>`;
-  const items = ['A','B','C','E','CMP','D'].map(k => lg(`<i class="sw" style="background:${COL[k]}${k === 'D' ? ';border-color:#BDBDBD' : ''}"></i>`, S.data.catName[k])).join('') +
+  $('#legend1').innerHTML = ['A','B','C','E','CMP','D'].map(k => lg(`<i class="sw" style="background:${COL[k]}${k === 'D' ? ';border-color:#BDBDBD' : ''}"></i>`, S.data.catName[k])).join('') +
     lg('<i class="sw" style="background:repeating-linear-gradient(135deg,#fff 0 2px,#A6A6A6 2px 3px)"></i>', '剔除：重叠 ≥1%') +
     lg('<i class="sw" style="background:radial-gradient(#A0A0A0 0.8px,#fff 1px) 0 0/4px 4px"></i>', '剔除：七年无 POI') +
     lg(`<i class="sw" style="background:rgba(227,0,27,.25);border:2.5px dashed ${RED}"></i>`, '本项目红线') +
@@ -467,12 +467,5 @@ function legend(){
     lg('<i class="sw" style="background:rgba(158,158,158,.15);border:1.2px dashed #7A7A7A"></i>', '其他更新项目') +
     lg('<i class="sw line"></i>', '1 km') + lg('<i class="sw dot"></i>', '2 km') +
     lg(`<i class="sw rt"></i>`, '实际路线') + lg(`<i class="sw rp"></i>`, '计划路线') + lg('<i class="sw vis"></i>', '调研网格');
-  /* 手机上图例默认只显示第一行（网格等级），点“全部图例”展开 */
-  const box = $('#legend1');
-  box.innerHTML = `<div class="lgi">${items}</div><button type="button" class="lgt" aria-expanded="false"></button>`;
-  const btn = box.querySelector('.lgt');
-  const set = open => { box.classList.toggle('fold', !open); btn.textContent = open ? '收起 ▴' : '全部图例 ▾'; btn.setAttribute('aria-expanded', open); try { localStorage.setItem('sv_lg_open', open ? '1' : ''); } catch(e){} };
-  set((() => { try { return !!localStorage.getItem('sv_lg_open'); } catch(e){ return false; } })());
-  btn.onclick = () => { set(box.classList.contains('fold')); if (M.refresh) setTimeout(M.refresh, 30); };
 }
 })(window.S);
