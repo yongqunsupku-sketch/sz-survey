@@ -11,9 +11,14 @@ const D = S.data = {IDX:null, GEO:null, GEO_BY:new Map(), byPid:new Map(), RULES
 const CH = new Map(), CC = new Map(), PC = new Map(), OWN = new Map();
 
 async function getJSON(u){
-  const r = await fetch(u);
-  if (!r.ok) throw new Error(`${u} ${r.status}`);
-  return r.json();
+  let r = null, err = null;
+  try { r = await fetch(u); } catch(e){ err = e; }
+  if (r && r.ok) return r.json();
+  /* 后台离线服务尚未接管时（iPhone 首次打开、刚导入现场包），直接读现场包缓存 */
+  try {
+    if (self.caches){ const c = await caches.open('svdata'), hit = await c.match(new URL(u, location.href).href.split('?')[0]); if (hit) return hit.json(); }
+  } catch(e){}
+  throw err || new Error(`${u} ${r ? r.status : ''}`);
 }
 D.getJSON = getJSON;
 

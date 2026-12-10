@@ -450,3 +450,5 @@ input::-webkit-date-and-time-value{text-align:left;margin:0}
 /* 修改二补充：影像图上的更新项目标注用白字 */
 .plab.dark,.plab.dark.main,.plab.dark.oth,.plab.dark.sel{color:#fff;background:rgba(0,0,0,.5)}
 .plab.dark.sel{font-weight:700;font-size:12px;background:rgba(0,0,0,.6)}
+
+.wsteps{margin:6px 0 8px;padding-left:20px;line-height:1.7}

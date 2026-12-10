@@ -157,7 +157,8 @@ function welcome(err){
   $('#page').hidden = false;
   $('#pgBody').innerHTML = `<div class="pad narrow"><section class="box"><h3>本机还没有数据</h3>
     <p>${!navigator.onLine ? '当前离线，且本机没有导入现场包。' : /404/.test(err && err.message || '') ? '这个网址只有程序，项目数据需要导入现场包。' : '无法读取项目数据：' + esc(err && err.message || '')}</p>
-    <p class="muted small">在 Mac 端“调研日程”里生成现场包，隔空投送到 iPhone，存到“文件”，然后点下面的按钮导入。建议先在 Safari 里“添加到主屏幕”，再从主屏幕图标打开后导入。</p>
+    <ol class="small wsteps"><li>Mac 端“调研日程”里生成现场包（zip）。</li><li>隔空投送到 iPhone，选“存储到文件”，<b>不要点开解压</b>。</li><li>${navigator.standalone ? '点下面的“导入现场包”，在“文件”里选这个 zip。' : '<b>先在 Safari 里点分享 → “添加到主屏幕”，再从主屏幕的“实地调研”图标打开</b>，然后点“导入现场包”。Safari 里导入的数据，主屏幕图标里看不到。'}</li></ol>
+    <p class="muted small">现在是：${navigator.standalone ? '主屏幕图标打开 ✓' : 'Safari 浏览器打开'}</p>
     <div class="row"><button class="btn pri" id="wImp">导入现场包</button><button class="btn" onclick="location.reload()">刷新</button></div></section></div>`;
   $('#wImp').onclick = async () => { const f = await S.pickFile('.zip'); if (f) S.pack.importZip(f); };
 }

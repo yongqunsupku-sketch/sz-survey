@@ -145,8 +145,13 @@ const jl1Path = (pid, y) => `tiles/jl1_${pid}_${y}/`;
 /* ---------- 导入（iPhone） ---------- */
 PK.importZip = async (file, z) => {
   try {
-    z = z || await JSZip.loadAsync(file);
+    if (!z){
+      if (file && file.name && !/\.zip$/i.test(file.name)) throw new Error(`选中的是“${file.name}”，请选择现场包 .zip 文件（在“文件”App 里不要先解压）`);
+      S.busy(true, `正在读取现场包…${file && file.size ? '（' + S.fmtBytes(file.size) + '）' : ''}`);
+      try { z = await JSZip.loadAsync(file); } finally { S.busy(false); }
+    }
     const pj = Object.keys(z.files).find(k => /(^|\/)pack\.json$/.test(k));
+    if (!pj) throw new Error('这个 zip 里没有 pack.json，不是现场包');
     const meta = JSON.parse(await z.file(pj).async('string'));
     const root = pj.replace(/pack\.json$/, '');
     const ok = await S.dialog({title:'导入现场包', html:`<p>日期 <span class="lat">${esc(meta.date)}</span>，项目 ${meta.projects.map(p => 'URU ' + p).join('、')}；<span class="lat">${meta.files.length}</span> 个文件，约 <span class="lat">${S.fmtBytes(meta.bytes)}</span>。</p>
@@ -157,14 +162,18 @@ PK.importZip = async (file, z) => {
     const base = location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, '');
     const urls = [];
     let n = 0;
-    S.busy(true, '正在导入…');
-    for (const f of meta.files){
-      const e = z.file(root + f.p); if (!e) continue;
-      const b = await e.async('blob');
+    S.busy(true, `正在导入… 0/${meta.files.length}`);
+    /* 用 ArrayBuffer 写缓存（iPhone 上 Blob 写缓存偶有卡住），每批 12 个并行 */
+    const one = async f => {
+      const e = z.file(root + f.p); if (!e) return;
+      const b = await e.async('arraybuffer');
       const u = (f.kind === 'data' || f.kind === 'jl1') ? base + f.p : f.u;
       await (f.kind === 'data' ? cD : cT).put(u, new Response(b, {headers:{'content-type': f.kind === 'data' ? 'application/json' : /\.png$/.test(f.p) ? 'image/png' : 'image/jpeg'}}));
       urls.push(u); n++;
-      if (n % 50 === 0) S.busy(true, `正在导入… ${n}/${meta.files.length}`);
+    };
+    for (let i = 0; i < meta.files.length; i += 12){
+      await Promise.all(meta.files.slice(i, i + 12).map(one));
+      S.busy(true, `正在导入… ${n}/${meta.files.length}（请勿切到其他 App）`);
     }
     for (const [pid, pl] of Object.entries(meta.plans || {})) await S.store.put('plans', +pid, pl);
     if (meta.schedule) await S.store.put('schedule', meta.date, meta.schedule);
@@ -182,10 +191,18 @@ PK.importZip = async (file, z) => {
     await register(meta);
     S.busy(false);
     S.toast(`现场包已导入：${n} 个文件${jlN ? `，含吉林一号 ${jlN} 期` : ''}`, {ms:5000});
-    if (!S.data.IDX || jlN){ setTimeout(() => location.reload(), jlN ? 1500 : 0); return; }
+    if (!S.data.IDX || jlN){
+      /* 等后台离线服务就绪再刷新，刷新后地图瓦片也能从现场包读取 */
+      try { if (navigator.serviceWorker && !navigator.serviceWorker.controller) await Promise.race([navigator.serviceWorker.ready, new Promise(r => setTimeout(r, 4000))]); } catch(e){}
+      setTimeout(() => location.reload(), jlN ? 1500 : 300); return;
+    }
     if (S.cur.pid && meta.projects.includes(S.cur.pid)){ await S.plan.load(S.cur.pid); S.emit('plan'); S.maps.overlays(); }
     S.emit('packs');
-  } catch(e){ console.error(e); S.busy(false); S.toast('导入现场包失败：' + e.message, {ms:6000}); }
+  } catch(e){
+    console.error(e); S.busy(false);
+    const m = /quota/i.test(e.name + e.message) ? '手机存储空间不足，请清理后再试' : (e.message || String(e));
+    S.dialog({title:'导入现场包失败', html:`<p>${esc(m)}</p><p class="muted small">请确认：① 选的是 Mac 生成的“现场包_….zip”，在“文件”App 里没有先解压；② 从主屏幕的“实地调研”图标打开后再导入（Safari 和主屏幕图标的数据是分开的）。</p>`, buttons:[{label:'知道了', value:true, cls:'pri'}]});
+  }
 };
 async function register(meta){
   const rec = {id:meta.id, date:meta.date, projects:meta.projects, bytes:meta.bytes, created_at:meta.created_at, imported_at:S.isoLocal(), n:meta.files.length, urls:meta.files.map(f => f.u)};

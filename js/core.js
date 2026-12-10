@@ -149,9 +149,18 @@ async function saveBlob(blob, name, opts={}){
   return {how:'download'};
 }
 function pickFile(accept, multiple=false){
+  /* iPhone：选择框必须挂在页面上，否则选完文件可能收不到结果；zip 同时写明类型，避免“文件”里变灰选不了 */
+  const acc = (accept || '').split(',').map(s => s.trim()).filter(Boolean);
+  if (acc.includes('.zip')) acc.push('application/zip', 'application/x-zip-compressed');
+  if (acc.includes('.json')) acc.push('application/json');
   return new Promise(res => {
-    const i = document.createElement('input'); i.type = 'file'; i.accept = accept || ''; i.multiple = multiple;
-    i.onchange = () => res(multiple ? [...i.files] : i.files[0] || null);
+    const i = document.createElement('input'); i.type = 'file'; i.accept = [...new Set(acc)].join(','); i.multiple = multiple;
+    i.style.cssText = 'position:fixed;left:-1000px;top:0;width:1px;height:1px;opacity:0';
+    document.body.appendChild(i);
+    let done = false;
+    const fin = v => { if (done) return; done = true; res(v); setTimeout(() => i.remove(), 0); };
+    i.addEventListener('change', () => fin(multiple ? [...i.files] : i.files[0] || null));
+    i.addEventListener('cancel', () => fin(multiple ? [] : null));
     i.click();
   });
 }
