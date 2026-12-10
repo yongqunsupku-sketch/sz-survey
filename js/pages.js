@@ -273,7 +273,7 @@ R.sum = async () => {
   const nV = byP.size, ses = SV.list;
   const note = !S.mac.ok ? '<p class="note small">现在是线上网址：只统计这个浏览器里的调研记录。要把“调研包”文件夹里的 zip 和手工登记一起算进来，请用 Mac 上的“城市更新实地调研系统.command”打开。</p>'
     : SV.err ? `<p class="note small">${esc(SV.err)}，请确认 Mac 本地服务是最新版（重新双击“城市更新实地调研系统.command”）。</p>` : '';
-  $('#pgExtra').innerHTML = `<button class="btn sm" id="sMan">＋ 手工登记</button><button class="btn sm" id="sCsv">导出总览表（CSV）</button><button class="btn sm" id="sRf">刷新</button>`;
+  $('#pgExtra').innerHTML = `<button class="btn sm" id="sPkg">＋ 录入调研包</button><button class="btn sm" id="sMan">＋ 手工登记</button><button class="btn sm" id="sCsv">导出总览表（CSV）</button><button class="btn sm" id="sRf">刷新</button>`;
   $('#pgBody').innerHTML = `<div class="sumw">
     <div class="summap"><div id="smap" class="map"></div>
       <div class="slegend"><b>区：已调研项目占比</b><span><i style="background:#F4F3EF"></i>0</span><span><i style="background:#F6D5CF"></i>&lt; 5%</span><span><i style="background:#EE9A8C"></i>5–10%</span><span><i style="background:#D2493A"></i>≥ 10%</span>
@@ -325,6 +325,7 @@ R.sum = async () => {
   $$('[data-sopen]').forEach(b => b.onclick = async () => { PG.close(); await S.app.openSession(b.dataset.sopen); S.app.show('grid'); });
   $('#sRf').onclick = () => R.sum();
   $('#sMan').onclick = () => manualDlg();
+  $('#sPkg').onclick = () => pkgDlg();
   $('#sCsv').onclick = () => sumCsv(SV, {P, byP, G, rows, tg});
 };
 async function manualDlg(pre){
@@ -358,6 +359,62 @@ async function manualDlg(pre){
   } catch(e){ S.toast('保存失败：' + e.message); return manualDlg(val); }
   if (ok === 'bl'){ if (curPage) PG.close(); await S.p3.startBulu({pid, date:val.d, surveyors:val.s, grids, reg_id, note:val.n}); return; }
   if (curPage === 'sum') R.sum(); else S.surv.refresh();
+}
+/* 录入调研包（Mac端修改十三）：把 iPhone 导出的调研包 zip 复制进 Mac“调研包/”文件夹，总览随即统计 */
+async function pkgDlg(){
+  if (!S.mac.ok) return S.dialog({title:'录入调研包', html:'<p>录入调研包会把 zip 复制进 Mac 上的“实地调研数据库/调研包/”，需要从 Mac 的“城市更新实地调研系统.command”打开网页才能使用。</p>'});
+  const files = await S.pickFile('.zip', true); if (!files || !files.length) return;
+  S.busy(true, '正在读取调研包…');
+  let raw = [];
+  try { raw = await S.surv.rawPkgs(); } catch(e){ S.busy(false); return S.toast('读不了调研包文件夹：请重新双击“城市更新实地调研系统.command”'); }
+  const ex = new Map(); raw.forEach(x => { const o = ex.get(x.sid); if (!o || (x.upd || '') > (o.upd || '')) ex.set(x.sid, x); });
+  const live = a => (a || []).filter(x => !x.deleted), items = [];
+  for (const f of files){
+    const it = {f, st:'', save:false};
+    try {
+      const z = await JSZip.loadAsync(f), rf = z.file(/(^|\/)record\.json$/).sort((a, b) => a.name.length - b.name.length)[0];
+      if (!rf) throw new Error('无 record.json');
+      const r = JSON.parse(await rf.async('string'));
+      if (!r.session_id || !Array.isArray(r.grid_visits)) throw new Error('不是调研记录');
+      const vs = live(r.grid_visits);
+      Object.assign(it, {sid:r.session_id, pid:+r.URU_ID, date:r.survey_date || '', mode:r.entry_mode || '', g:vs.length, p:vs.reduce((a, v) => a + live(v.photos).length, 0), i:vs.reduce((a, v) => a + live(v.interviews).length, 0),
+        upd:r.exported_at || (r.package && r.package.created_at) || r.updated_at || ''});
+      const P = S.data.byPid.get(it.pid); it.name = P ? P.name : '';
+      if (!P){ it.st = '不是本数据库的项目，不录入'; continue; }
+      const o = ex.get(it.sid);
+      if (!o){ it.st = '新录入'; it.save = true; }
+      else if (it.upd > (o.upd || '')){ it.st = '更新版本（按这版统计）'; it.tip = '已录入的旧版：' + o.file; it.save = true; }
+      else if (it.upd === (o.upd || '')){ it.st = '已录入过'; it.tip = o.file; }
+      else { it.st = '比已录入的版本旧，不录入'; it.tip = '已录入：' + o.file; }
+      if (it.save){ ex.set(it.sid, {sid:it.sid, upd:it.upd, file:f.name}); if (!it.g) it.st += '；没有到访网格，不算已调研'; }
+    } catch(e){ console.warn(e); it.st = '不是调研包，跳过'; }
+    finally { items.push(it); }
+  }
+  S.busy(false);
+  const n = items.filter(x => x.save).length;
+  const ok = await S.dialog({title:'录入调研包', wide:true, html:`<p>选了 <b class="lat">${items.length}</b> 个文件，可录入 <b class="lat">${n}</b> 个。录入会复制进 Mac“实地调研数据库/调研包/”，原文件不动；同名文件自动加 _2。</p>
+    <div class="pktw"><table class="stab pkt"><thead><tr><th>文件</th><th>项目</th><th>日期</th><th>网格/照片/访谈</th><th>结果</th></tr></thead><tbody>
+    ${items.map(x => `<tr><td class="lat small">${esc(x.f.name)}</td><td>${x.name ? esc(x.name) + ` <span class="lat muted small">URU ${x.pid}</span>` : '—'}${x.mode === '补录' ? ' <span class="chip src-bl">补录</span>' : ''}</td><td class="lat nw">${esc(x.date || '—')}</td>
+      <td class="lat nw">${x.sid ? `${x.g} / ${x.p} / ${x.i}` : '—'}</td><td class="${x.save ? 'ok' : 'muted'}" title="${esc(x.tip || '')}">${esc(x.st)}</td></tr>`).join('')}
+    </tbody></table></div>
+    ${n ? '<label class="chk" style="margin-top:8px"><input type="checkbox" id="pkHist"> 同时导入到“历史调研”（要在这台 Mac 上继续编辑、转写时再勾）</label>' : ''}`,
+    buttons: n ? [{label:'取消', value:false}, {label:`录入 ${n} 个`, value:true, cls:'pri'}] : [{label:'关闭', value:false, cls:'pri'}]});
+  const toHist = !!($('#pkHist') && $('#pkHist').checked);
+  if (!ok || !n) return;
+  S.busy(true, '正在录入…');
+  let done = 0; const bad = [], saved = [];
+  for (const x of items.filter(y => y.save)){
+    try {
+      const r = await fetch(`/api/upload?dir=${encodeURIComponent('调研包')}&name=${encodeURIComponent(x.f.name)}`, {method:'POST', body:x.f});
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error(j.error || r.status);
+      done++; saved.push(x);
+    } catch(e){ bad.push(x.f.name); }
+  }
+  S.busy(false);
+  if (toHist) for (const x of saved) await S.p5.importFile(x.f);
+  S.toast(`已录入 ${done} 个调研包到“调研包/”${bad.length ? `；${bad.length} 个失败：${bad.join('、')}` : ''}`, {ms:6000});
+  if (curPage === 'sum') R.sum();
 }
 function sumCsv(SV, st){
   const q = x => { const t = x == null ? '' : String(x); return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };

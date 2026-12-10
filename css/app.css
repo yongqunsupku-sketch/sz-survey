@@ -546,3 +546,6 @@ body.lay-desk .bulu-bn{background:#F3EEFA;border:1px solid #C9B8E8;border-radius
 body.lay-desk .bulu-bn .row{margin-top:4px;gap:6px}
 body.lay-desk.bulu #s_date{outline:2px solid #7B5CC4;outline-offset:1px}
 body.lay-desk .stab td.nowrap{white-space:nowrap}body.lay-desk .stab td.nowrap .btn+.btn{margin-left:6px}
+/* Mac端修改十三：录入调研包 */
+body.lay-desk .pktw{max-height:52vh;overflow:auto}
+body.lay-desk .stab.pkt td{white-space:normal;vertical-align:top}body.lay-desk .stab.pkt td:first-child{word-break:break-all;width:30%}body.lay-desk .stab.pkt td:last-child{width:24%}body.lay-desk .stab.pkt td.nw{white-space:nowrap}

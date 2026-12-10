@@ -23,7 +23,10 @@ SV.collect = async () => {
   try { (await S.store.all('sessions')).map(fromSession).filter(x => x.g >= 1).forEach(add); } catch(e){ console.warn(e); }
   SV.err = '';
   if (S.mac && S.mac.ok){
-    try { (await api('/api/surveys')).filter(x => (+x.g || 0) >= 1).forEach(x => add(Object.assign(x, {src:'pkg'}))); } catch(e){ SV.err = '读不了调研包文件夹'; console.warn(e); }
+    try { const pk = (await api('/api/surveys')).filter(x => (+x.g || 0) >= 1);
+      // 同一次调研导出了多个版本：按最新导出的那版统计（Mac端修改十三）
+      const best = new Map(); pk.forEach(x => { const k = x.sid || x.file, o = best.get(k); if (!o || (x.upd || '') > (o.upd || '')) best.set(k, x); });
+      [...best.values()].forEach(x => add(Object.assign(x, {src:'pkg'}))); } catch(e){ SV.err = '读不了调研包文件夹'; console.warn(e); }
     // 补录过的手工登记和它的补录记录合成一行（Mac端修改十二）
     const regs = new Set(list.map(x => x.reg).filter(Boolean));
     try { (await api('/api/manual')).filter(m => !regs.has(m.reg_id)).forEach(m => { const gs = String(m.grids || '').split(/[,，;；、\s]+/).filter(Boolean);
@@ -48,6 +51,7 @@ SV.refresh = () => {
   busyR = SV.collect().then(() => { try { S.p1.rebuild(); } catch(e){} return SV; }).finally(() => { busyR = null; });
   return busyR;
 };
+SV.rawPkgs = () => api('/api/surveys');
 SV.saveManual = async row => {
   const r = await fetch('/api/manual', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(row)});
   const j = await r.json().catch(() => ({}));
