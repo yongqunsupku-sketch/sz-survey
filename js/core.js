@@ -180,4 +180,24 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 
 Object.assign(S, {rng, rngAll, $, $$, esc, fmt, pct, pad, isoLocal, today, hms, ymd, uuid, sid, clone, sleep, isMac, isIOS, device, fmtBytes, fmtDur,
   toast, busy, dialog, confirm2, loadSettings, saveSettings, touch, flush, markSaved, newSession, splitNames, hasContent, saveBlob, pickFile, getPos});
+
+/* 日期框：iPhone 原生日期框的文字位置由系统决定、常常偏上。
+   外面叠一层自己画的显示框（文字上下居中），原生日期框透明盖在上面，点按仍弹出系统日期选择器。 */
+const NATIVE_VAL = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+const dateText = v => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ''); return m ? `${m[1]}年${+m[2]}月${+m[3]}日` : ''; };
+S.dateBox = el => {
+  if (!el || el._dbox || el.type !== 'date') return;
+  const w = document.createElement('span'); w.className = 'dbox';
+  const t = document.createElement('span'); t.className = 'dval'; t.setAttribute('aria-hidden', 'true');
+  el.parentNode.insertBefore(w, el); w.appendChild(t); w.appendChild(el); el._dbox = t;
+  const show = () => { const s = dateText(NATIVE_VAL.get.call(el)); t.textContent = s || (el.placeholder || '选择日期'); t.classList.toggle('ph', !s); };
+  Object.defineProperty(el, 'value', {configurable:true, get(){ return NATIVE_VAL.get.call(el); }, set(v){ NATIVE_VAL.set.call(el, v); show(); }});
+  el.addEventListener('input', show); el.addEventListener('change', show);
+  el.addEventListener('focus', () => w.classList.add('focus')); el.addEventListener('blur', () => w.classList.remove('focus'));
+  show();
+};
+S.dateBoxAll = (root=document) => root.querySelectorAll('input[type=date]').forEach(S.dateBox);
+if (self.MutationObserver) new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1){ if (n.matches && n.matches('input[type=date]')) S.dateBox(n); else if (n.querySelectorAll) S.dateBoxAll(n); } })
+  .observe(document.documentElement, {childList:true, subtree:true});
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => S.dateBoxAll()); else S.dateBoxAll();
 })(window.S);
