@@ -196,8 +196,13 @@ M.init = () => {
   dt.createPane('route'); dt.getPane('route').style.zIndex = 450;
   hi.createPane('route'); hi.getPane('route').style.zIndex = 450;
   ov.createPane('route'); ov.getPane('route').style.zIndex = 450;
+  // 路线箭头和停靠点序号放在网格编号之上，不被编号压住
+  dt.createPane('rtop'); dt.getPane('rtop').style.zIndex = 620;
+  hi.createPane('rtop'); hi.getPane('rtop').style.zIndex = 620;
   visG1 = L.layerGroup().addTo(dt); visG3 = L.layerGroup().addTo(hi);
   routeG1 = L.layerGroup().addTo(dt); routeG2 = L.layerGroup().addTo(ov); routeG3 = L.layerGroup().addTo(hi);
+  // 缩放后重画路线，按新的屏幕长度重排箭头
+  dt.on('zoomend', () => M.overlays()); hi.on('zoomend', () => M.overlays());
   gpsG = [L.layerGroup().addTo(dt), L.layerGroup().addTo(hi)];
   Object.assign(M, {dt, ov, hi});
 
@@ -402,7 +407,8 @@ M.showGps = (p, pan) => {
 };
 
 /* ---------- 调研网格、计划与路线叠加 ---------- */
-function arrowIcon(deg){ return L.divIcon({className:'', iconSize:[0,0], html:`<div class="rarrow" style="transform:translate(-50%,-50%) rotate(${deg}deg)"></div>`}); }
+/* 路线箭头：三角形尖端朝右（0°），按线段方向旋转；每段按长度放 1–3 个，指向下一站 */
+function arrowIcon(deg){ return L.divIcon({className:'', iconSize:[0,0], html:`<div class="rarrow" style="transform:translate(-50%,-50%) rotate(${deg}deg)"><svg width="20" height="16" viewBox="0 0 20 16"><path d="M2 1.5L18 8L2 14.5L6 8Z"/></svg></div>`}); }
 function drawRoute(g, ids, opts){
   const d = M.D; if (!d || ids.length === 0) return;
   const pts = ids.map(id => d.byId.get(id)).filter(Boolean).map(f => [f.properties.c[1], f.properties.c[0]]);
@@ -412,15 +418,22 @@ function drawRoute(g, ids, opts){
     L.polyline(pts, {pane, color:'#8A7A2A', weight:opts.ov ? 2 : 4.5, opacity:0.35, interactive:false}).addTo(g);
     L.polyline(pts, {pane, color:PLAN, weight:opts.ov ? 1.2 : 3, dashArray:opts.ov ? '3 3' : '6 6', opacity:1, interactive:false}).addTo(g);
   } else {
-    L.polyline(pts, {pane, color:'#1E2124', weight:opts.ov ? 2.4 : 5.5, opacity:0.75, interactive:false}).addTo(g);
-    L.polyline(pts, {pane, color:ROUTE, weight:opts.ov ? 1.4 : 3.2, dashArray:opts.ov ? '4 3' : '9 6', opacity:1, interactive:false}).addTo(g);
-    if (!opts.ov) for (let i = 0; i + 1 < pts.length; i++){
-      const a = M.dt.latLngToLayerPoint(pts[i]), b = M.dt.latLngToLayerPoint(pts[i+1]);
-      const deg = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
-      L.marker([(pts[i][0] + pts[i+1][0])/2, (pts[i][1] + pts[i+1][1])/2], {pane, interactive:false, keyboard:false, icon:arrowIcon(deg)}).addTo(g);
+    L.polyline(pts, {pane, color:ROUTE, weight:opts.ov ? 1.6 : 4, dashArray:opts.ov ? '4 3' : '10 6', opacity:1, interactive:false}).addTo(g);
+    if (!opts.ov){
+      const map = opts.map || M.dt;
+      for (let i = 0; i + 1 < pts.length; i++){
+        const a = map.latLngToLayerPoint(pts[i]), b = map.latLngToLayerPoint(pts[i+1]);
+        const len = Math.hypot(b.x - a.x, b.y - a.y); if (len < 30) continue;
+        const deg = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+        const n = Math.min(3, Math.max(1, Math.floor(len / 110)));   // 每段 1–3 个箭头
+        for (let k = 1; k <= n; k++){
+          const t = k / (n + 1);
+          L.marker(map.layerPointToLatLng(L.point(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)), {pane:'rtop', interactive:false, keyboard:false, icon:arrowIcon(deg)}).addTo(g);
+        }
+      }
     }
   }
-  if (!opts.ov) pts.forEach((p, i) => L.marker(p, {pane, interactive:false, keyboard:false,
+  if (!opts.ov) pts.forEach((p, i) => L.marker(p, {pane:'rtop', interactive:false, keyboard:false,
     icon:L.divIcon({className:'', iconSize:[0,0], html:`<div class="rstop${opts.planned ? ' pl' : ''}">${i + 1}</div>`})}).addTo(g));
 }
 M.overlays = () => {
@@ -447,7 +460,7 @@ M.overlays = () => {
   drawRoute(routeG1, planned, {planned:true}); drawRoute(routeG2, planned, {planned:true, ov:true});
   if (s){
     const ord = S.route ? S.route.order() : [];
-    drawRoute(routeG1, ord, {}); drawRoute(routeG2, ord, {ov:true}); drawRoute(routeG3, ord, {});
+    drawRoute(routeG1, ord, {map:dt}); drawRoute(routeG2, ord, {ov:true}); drawRoute(routeG3, ord, {map:hi});
   }
 };
 M.focusCell = id => {

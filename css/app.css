@@ -225,11 +225,13 @@ audio{width:100%;max-width:420px;height:40px}
 .ftile.nodata{background:#E4E3DF}
 .rstop{position:absolute;transform:translate(-50%,-50%);width:22px;height:22px;border-radius:50%;background:#fff;border:2px solid #111;font:700 12px/18px var(--latin);text-align:center;color:#111;box-shadow:0 0 0 1px rgba(255,255,255,.7)}
 .rstop.pl{background:#FFF8C9;border:2px dashed #8A7A2A;color:#5A4E12;width:20px;height:20px;line-height:16px;font-size:11px}
-.rarrow{position:absolute;width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:11px solid #FDFA05;filter:drop-shadow(0 0 1px #000)}
+.rarrow{position:absolute;width:20px;height:16px;line-height:0}
+.rarrow svg{display:block}
+.rarrow path{fill:#FDFA05;stroke:#6B5A00;stroke-width:1.2;stroke-linejoin:round}
 .ppplan{display:flex;gap:4px;margin-top:6px}
 .pp .ppplan button{margin-top:0;background:#fff;color:var(--ink);border:1px solid var(--line);padding:5px 4px;font-size:12px}
 .pp .ppplan button.on{background:#C99A00;color:#fff;border-color:#C99A00}
-.sw.rt{height:0;border:0;border-top:3px dashed #FDFA05;width:18px;filter:drop-shadow(0 0 1px #000)}
+.sw.rt{height:0;border:0;border-top:4px dashed #FDFA05;width:18px}
 .sw.rp{height:0;border:0;border-top:3px dashed #F3E28B;width:18px}
 .sw.vis{background:transparent;border:2px solid #111}
 
@@ -488,3 +490,6 @@ select{-webkit-appearance:none;appearance:none;height:36px;padding:0 30px 0 8px;
 body.lay-field select{height:44px;line-height:42px}
 .segs li select,body.lay-field .segs li select{height:30px;min-height:30px;line-height:28px;padding:0 22px 0 4px;background-position:right 5px center;background-size:9px 12px}
 select:disabled{opacity:.55}
+
+/* Mac端修改一：电脑端日期框右侧加日历图标，离右边框与下拉箭头同距（10 像素） */
+body.lay-desk .dbox .dval{padding-right:32px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Crect x='2' y='3' width='12' height='11' rx='1.5' fill='none' stroke='%23333' stroke-width='1.5'/%3E%3Cpath d='M2 6.5h12M5.2 1.6v2.6M10.8 1.6v2.6' stroke='%23333' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 9px center/14px 14px}
