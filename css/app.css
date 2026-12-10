@@ -549,5 +549,7 @@ body.lay-desk .stab td.nowrap{white-space:nowrap}body.lay-desk .stab td.nowrap .
 /* Mac端修改十三：录入调研包 */
 body.lay-desk .pktw{max-height:52vh;overflow:auto}
 body.lay-desk .stab.pkt td{white-space:normal;vertical-align:top}body.lay-desk .stab.pkt td:first-child{word-break:break-all;width:30%}body.lay-desk .stab.pkt td:last-child{width:24%}body.lay-desk .stab.pkt td.nw{white-space:nowrap}
+/* 修改十六：总览地图“全图居中”（电脑端） */
+body.lay-desk .leaflet-bar a.sctr{width:auto;padding:0 8px;display:flex;align-items:center;gap:4px;font-size:12px;line-height:30px;color:#333;white-space:nowrap}body.lay-desk .leaflet-bar a.sctr svg{width:14px;height:14px;flex:none}
 /* 修改十四：总览顶栏按钮间距（电脑端） */
 body.lay-desk .pgx{display:flex;align-items:center;gap:8px}body.lay-desk .pgx .sep{width:1px;height:18px;background:var(--line);margin:0 2px}

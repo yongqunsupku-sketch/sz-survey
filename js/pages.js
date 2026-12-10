@@ -303,11 +303,19 @@ R.sum = async () => {
   sumMap = L.map('smap', {zoomControl:true, attributionControl:true, zoomSnap:0.25});
   L.tileLayer(S.maps.LGC_BASE, {maxNativeZoom:16, maxZoom:18, attribution:'© Esri'}).addTo(sumMap);
   sumMap.setView([22.65, 114.1], 10);
+  // Mac端修改十六：缩放按钮下方“全图居中”，回到打开总览时的深圳全图
+  let homeB = null;
+  const Home = L.Control.extend({options:{position:'topleft'}, onAdd(){ const d = L.DomUtil.create('div', 'leaflet-bar leaflet-control');
+    d.innerHTML = '<a href="#" class="sctr" role="button" title="回到深圳全图"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="4.5"/><path d="M8 1v3M8 12v3M1 8h3M12 8h3"/></svg>全图居中</a>';
+    L.DomEvent.disableClickPropagation(d);
+    d.firstChild.onclick = e => { e.preventDefault(); homeB ? sumMap.fitBounds(homeB, {padding:[10, 10], animate:true}) : sumMap.setView([22.65, 114.1], 10, {animate:true}); };
+    return d; }});
+  new Home().addTo(sumMap);
   const rowOf = Object.fromEntries(rows.map(r => [r.d, r]));
   try {
     DIST = DIST || await S.data.getJSON('data/districts.json');
     const lay = L.geoJSON(DIST, {interactive:false, style:f => ({color:'#5A5A5A', weight:1.4, fillColor:fillOf(rowOf[f.properties.name]), fillOpacity:0.72})}).addTo(sumMap);
-    sumMap.fitBounds(lay.getBounds(), {padding:[10, 10]});
+    sumMap.fitBounds(lay.getBounds(), {padding:[10, 10]}); homeB = lay.getBounds();
     DIST.features.forEach(f => { const r = rowOf[f.properties.name]; const pos = LABPOS[f.properties.name] || (c => [c.lat, c.lng])(L.geoJSON(f).getBounds().getCenter());
       L.marker(pos, {interactive:false, keyboard:false, icon:L.divIcon({className:'dlab', html:`<b>${esc(f.properties.name)}</b><span class="lat">${r ? r.v : 0} / ${r ? r.n : 0}</span>`, iconSize:[80, 34], iconAnchor:[40, 17]})}).addTo(sumMap); });
   } catch(e){ console.warn('区界', e); }
