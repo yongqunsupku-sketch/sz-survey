@@ -328,11 +328,13 @@ body.lay-field .btabs{display:flex;position:fixed;left:0;right:0;bottom:0;z-inde
 .btabs button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:11px;color:var(--muted);cursor:pointer;min-height:44px}
 .btabs .ic{font-size:19px;line-height:1}
 .btabs button.on{color:var(--ink);font-weight:600}
-/* 当前所在的按钮放大，一眼看出在哪一页 */
-.btabs button{transition:font-size .15s}
-.btabs .ic{transition:font-size .15s}
-.btabs button.on{font-size:13px;font-weight:700}
-.btabs button.on .ic{font-size:26px}
+/* 当前所在的按钮：整体放大，背后衬浅米色圆角底（方案 A） */
+.btabs button{position:relative;z-index:0;transition:color .18s,font-size .18s}
+.btabs .ic{transition:font-size .18s}
+.btabs button::before{content:'';position:absolute;z-index:-1;left:50%;top:50%;width:66px;height:48px;margin:-24px 0 0 -33px;border-radius:16px;background:#ECEAE3;opacity:0;transform:scale(.85);transition:opacity .18s,transform .18s}
+.btabs button.on{color:#1E2328;font-size:12px;font-weight:700}
+.btabs button.on .ic{font-size:24px}
+.btabs button.on::before{opacity:1;transform:scale(1)}
 body.lay-field .endbar{bottom:calc(var(--bt) + var(--sab));height:var(--endh);padding:8px calc(12px + var(--sar)) 8px calc(12px + var(--sal))}
 body.lay-field .endbar .btn{width:100%}
 body.lay-field[data-fv="map"] .endbar{display:none}

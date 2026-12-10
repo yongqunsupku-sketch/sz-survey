@@ -1,5 +1,5 @@
 /* 离线（吉林一号瓦片随现场包导入，存于 tiles/ 路径）：应用外壳先用缓存再后台更新；data/ 先查现场包缓存；瓦片先查现场包与浏览缓存，离线时返回 504 让地图用低精度替代 */
-const VER = 'v16-20261210';
+const VER = 'v17-20261210';
 const SHELL = 'svshell-' + VER;
 const FILES = ['./', 'index.html', 'css/app.css', 'vendor/leaflet.css', 'vendor/leaflet.js', 'vendor/proj4.js', 'vendor/jszip.min.js',
   'js/core.js', 'js/store_idb.js', 'js/data.js', 'js/mirror.js', 'js/maps.js', 'js/p1.js', 'js/rec.js', 'js/p3.js', 'js/p4.js', 'js/snap.js', 'js/p5.js', 'js/plan.js', 'js/pack.js', 'js/pages.js', 'js/app.js',
