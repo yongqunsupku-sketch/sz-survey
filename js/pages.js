@@ -25,7 +25,7 @@ R.hist = async () => {
     ${S.store.persistent ? '' : '<p class="note">当前是预览版，记录只在这个页面打开期间存在，关闭后不保留。</p>'}
     <div class="row"><button class="btn" id="hImp">导入调研包或 record.json</button></div>
     ${all.length ? `<ul class="hlist">${all.map(s => { const c = cnt(s), act = S.cur.session && S.cur.session.session_id === s.session_id;
-      return `<li class="${act ? 'act' : ''}"><div class="hh"><b>${esc(s.project_name)}</b> <span class="lat muted">URU ${s.URU_ID}</span> ${act ? '<span class="chip">当前</span>' : s.status === 'archived' ? '<span class="chip">已归档</span>' : ''}</div>
+      return `<li class="${act ? 'act' : ''}"><div class="hh"><b>${esc(s.project_name)}</b> <span class="lat muted">URU ${s.URU_ID}</span> ${act ? '<span class="chip">当前</span>' : s.status === 'archived' ? '<span class="chip">已归档</span>' : ''}${s.entry_mode === '补录' && S.isDesk() ? ' <span class="chip src-bl">补录</span>' : ''}</div>
         <div class="small muted"><span class="lat">${esc(s.survey_date)}</span> · ${esc(s.time_of_day)} · ${esc((s.surveyors || []).join('、') || '—')} · 网格 <span class="lat">${c.g}</span> · 照片 <span class="lat">${c.p}</span> · 访谈 <span class="lat">${c.i}</span></div>
         <div class="small muted">更新 <span class="lat">${esc((s.updated_at || '').slice(0, 16).replace('T', ' '))}</span>${s.exported_at ? ` · 导出 <span class="lat">${esc(s.exported_at.slice(0, 16).replace('T', ' '))}</span>` : ' · <span class="warn">未导出</span>'} · ${esc(s.device || '')}</div>
         <div class="row">${act ? '' : `<button class="btn sm" data-hopen="${s.session_id}">打开继续编辑</button>`}<button class="btn sm" data-hexp="${s.session_id}">导出</button><button class="btn sm danger" data-hdel="${s.session_id}">删除</button></div></li>`; }).join('')}</ul>`
@@ -246,6 +246,7 @@ R.plan = async () => {
 /* ---------- 调研总览（只在电脑端；Mac端修改十一） ---------- */
 let sumMap = null, DIST = null;
 const SRC = {mac:'Mac 记录', pkg:'调研包', man:'手工登记'};
+const srcName = s => s.mode === '补录' ? '补录' : SRC[s.src];
 const fillOf = r => { const x = r && r.n ? r.v / r.n : 0; return x === 0 ? '#F4F3EF' : x < 0.05 ? '#F6D5CF' : x < 0.10 ? '#EE9A8C' : '#D2493A'; };
 const LABPOS = {'南山':[22.555, 113.935], '宝安':[22.67, 113.86], '大鹏':[22.6, 114.5], '龙岗':[22.70, 114.24], '盐田':[22.585, 114.27], '福田':[22.545, 114.05], '罗湖':[22.58, 114.135], '龙华':[22.69, 114.03], '光明':[22.76, 113.93], '坪山':[22.70, 114.36]};
 function projCen(pid){
@@ -294,7 +295,7 @@ R.sum = async () => {
       </tbody></table>
       <h3 class="sh">已调研清单 <span class="muted small">按日期，最近在前</span></h3>
       ${ses.length ? `<table class="stab list"><thead><tr><th>日期</th><th>区</th><th>项目</th><th>网格</th><th>来源</th><th></th></tr></thead><tbody>
-        ${ses.map(s => `<tr><td class="lat">${esc(s.date || '—')}</td><td>${esc(s.district)}</td><td><button class="lnk" data-sgo="${s.pid}">${esc(s.name)}</button> <span class="lat muted small">URU ${s.pid}</span>${s.note ? `<div class="muted small">${esc(s.note)}</div>` : ''}</td><td class="lat">${s.g ?? '—'}</td><td><span class="chip src-${s.src}" title="${esc(s.file || '')}">${SRC[s.src]}</span></td><td>${s.src === 'man' ? `<button class="btn sm" data-sdel="${esc(s.reg_id)}">删除</button>` : ''}</td></tr>`).join('')}
+        ${ses.map(s => `<tr><td class="lat">${esc(s.date || '—')}</td><td>${esc(s.district)}</td><td><button class="lnk" data-sgo="${s.pid}">${esc(s.name)}</button> <span class="lat muted small">URU ${s.pid}</span>${s.mode === '补录' ? `<div class="muted small">照片 <span class="lat">${s.p || 0}</span> · 访谈 <span class="lat">${s.i || 0}</span></div>` : s.src === 'man' ? '<div class="muted small">只登记</div>' : ''}${s.note ? `<div class="muted small">${esc(s.note)}</div>` : ''}</td><td class="lat">${s.g ?? '—'}</td><td><span class="chip src-${s.mode === '补录' ? 'bl' : s.src}" title="${esc(s.mode === '补录' ? SRC[s.src] + (s.file ? '：' + s.file : '') : s.file || '')}">${srcName(s)}</span></td><td class="nowrap">${s.src === 'man' ? `<button class="btn sm pri" data-sbl="${esc(s.reg_id)}">补录材料</button><button class="btn sm" data-sdel="${esc(s.reg_id)}">删除</button>` : s.mode === '补录' && s.src === 'mac' ? `<button class="btn sm" data-sopen="${esc(s.sid)}">打开</button>` : ''}</td></tr>`).join('')}
       </tbody></table>` : '<p class="muted">还没有调研过的项目。到访至少 1 个网格、或者手工登记后，这里会列出来。</p>'}
     </div></div>`;
   // 地图：深圳 10 区边界（由 100 米网格合成）＋ 项目点
@@ -319,6 +320,9 @@ R.sum = async () => {
     try { await S.surv.saveManual({delete:b.dataset.sdel}); S.toast('已删除'); } catch(e){ S.toast('删除失败：' + e.message); }
     R.sum();
   });
+  $$('[data-sbl]').forEach(b => b.onclick = async () => { const m = ses.find(x => x.src === 'man' && x.reg_id === b.dataset.sbl); if (!m) return; PG.close();
+    await S.p3.startBulu({pid:m.pid, date:m.date, surveyors:(m.surveyors || []).join('、'), grids:m.grids || [], reg_id:m.reg_id, note:m.note}); });
+  $$('[data-sopen]').forEach(b => b.onclick = async () => { PG.close(); await S.app.openSession(b.dataset.sopen); S.app.show('grid'); });
   $('#sRf').onclick = () => R.sum();
   $('#sMan').onclick = () => manualDlg();
   $('#sCsv').onclick = () => sumCsv(SV, {P, byP, G, rows, tg});
@@ -336,8 +340,9 @@ async function manualDlg(pre){
     <label>调研人<input id="mS" value="${esc(f.s)}" placeholder="多人用顿号分隔"></label>
     <label style="grid-column:span 2">到访网格编号（可不填，多个用逗号分隔）<input id="mG" value="${esc(f.g)}" placeholder="例：156405, 156408"></label>
     <label style="grid-column:span 2">备注<textarea id="mN" rows="2" placeholder="例：线下走访，未用现场包；照片在 iPhone 相册">${esc(f.n)}</textarea></label></div>
-    <p class="muted small">保存到 Mac“实地调研数据库/调研登记/手工登记.csv”；保存后这个项目就算“已调研”，在总览、项目下拉里同样显示。</p>`,
-    buttons:[{label:'取消', value:false}, {label:'保存登记', value:true, cls:'pri'}]});
+    <p class="muted small">保存到 Mac“实地调研数据库/调研登记/手工登记.csv”；保存后这个项目就算“已调研”，在总览、项目下拉里同样显示。</p>
+    <div class="note small"><b>只登记</b>：只记“去过”，写进 调研登记/手工登记.csv（同现在）。<br><b>登记并补录</b>：同时新建一条“补录”调研记录，打开这个项目，可以加网格、导入当时的照片、填访谈、导入录音；完成后照常导出调研包。</div>`,
+    buttons:[{label:'取消', value:false}, {label:'只登记', value:'reg'}, {label:'登记并补录照片、访谈', value:'bl', cls:'pri'}]});
   const val = {p:$('#mP').value.trim(), d:$('#mD').value, s:$('#mS').value.trim(), g:$('#mG').value.trim(), n:$('#mN').value.trim()};
   if (!ok) return;
   const m = val.p.match(/^(?:URU\s*)?(\d+)/i);
@@ -346,10 +351,12 @@ async function manualDlg(pre){
   if (!pid){ S.toast('没找到这个项目：请从列表里选，或输入 URU 编号'); return manualDlg(val); }
   if (!val.d){ S.toast('请填调研日期'); return manualDlg(val); }
   const grids = val.g.split(/[,，;；、\s]+/).filter(Boolean);
+  const reg_id = 'M' + Date.now().toString(36);
   try {
-    await S.surv.saveManual({reg_id:'M' + Date.now().toString(36), URU_ID:pid, survey_date:val.d, surveyors:S.splitNames(val.s).join('、'), grids:grids.join(','), note:val.n, created_at:S.isoLocal()});
+    await S.surv.saveManual({reg_id, URU_ID:pid, survey_date:val.d, surveyors:S.splitNames(val.s).join('、'), grids:grids.join(','), note:val.n, created_at:S.isoLocal()});
     S.toast(`已登记：URU ${pid}　${val.d}`);
   } catch(e){ S.toast('保存失败：' + e.message); return manualDlg(val); }
+  if (ok === 'bl'){ if (curPage) PG.close(); await S.p3.startBulu({pid, date:val.d, surveyors:val.s, grids, reg_id, note:val.n}); return; }
   if (curPage === 'sum') R.sum(); else S.surv.refresh();
 }
 function sumCsv(SV, st){
@@ -360,7 +367,7 @@ function sumCsv(SV, st){
   out.push(line(['分区', '合计', st.byP.size, st.P.length, (st.byP.size / st.P.length * 100).toFixed(1) + '%', ...st.tg.map(([a, b]) => `${a}/${b}`)]));
   out.push('');
   out.push(line(['清单', '调研日期', '区', '街道', '等级', 'URU_ID', '项目名称', '到访网格', '照片', '访谈', '录音分钟', '调研人', '来源', '记录编号或文件', '备注']));
-  SV.list.forEach(s => out.push(line(['清单', s.date, s.district, s.street, s.grade, s.pid, s.name, s.g ?? '', s.p || 0, s.i || 0, s.a ? (s.a / 60).toFixed(1) : 0, (s.surveyors || []).join('、'), SRC[s.src], s.src === 'pkg' ? s.file : s.src === 'man' ? s.reg_id : s.sid, s.note || ''])));
+  SV.list.forEach(s => out.push(line(['清单', s.date, s.district, s.street, s.grade, s.pid, s.name, s.g ?? '', s.p || 0, s.i || 0, s.a ? (s.a / 60).toFixed(1) : 0, (s.surveyors || []).join('、'), srcName(s), s.src === 'pkg' ? s.file : s.src === 'man' ? s.reg_id : s.sid, s.note || ''])));
   S.saveBlob(new Blob([out.join('\r\n') + '\r\n'], {type:'text/csv'}), `调研总览_${S.ymd(S.today())}.csv`);
 }
 

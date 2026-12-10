@@ -56,6 +56,10 @@ function bindSession(){
   $('#s_who').value = st.surveyors || '';
   $('#s_weather').value = st.weather || '';
   const up = () => {
+    const s0 = S.cur.session;
+    if (s0 && s0.entry_mode === '补录' && S.isDesk()){ // 补录记录：只改这条记录，不改默认的调研日期、调研人（Mac端修改十二）
+      s0.survey_date = $('#s_date').value; s0.time_of_day = $('#s_tod').value; s0.surveyors = S.splitNames($('#s_who').value); s0.weather = $('#s_weather').value; S.touch(); return;
+    }
     st.date = $('#s_date').value; st.tod = $('#s_tod').value; st.surveyors = $('#s_who').value; st.weather = $('#s_weather').value;
     S.saveSettings();
     const s = S.cur.session;

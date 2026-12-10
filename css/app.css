@@ -540,3 +540,9 @@ option.osv{color:#9AA0A6}
 .kpi .v.sm{font-size:16px;margin-top:4px}
 .stab td .btn.sm{padding:2px 8px}
 .sumside .note{margin-top:0}
+/* Mac端修改十二：手工登记补录照片、访谈（只在电脑端） */
+.chip.src-bl{background:#EEE7F8;color:#5B3E96}
+body.lay-desk .bulu-bn{background:#F3EEFA;border:1px solid #C9B8E8;border-radius:8px;padding:8px 10px;margin:6px 0 10px;color:#3E2A6E;display:flex;flex-direction:column;gap:4px}
+body.lay-desk .bulu-bn .row{margin-top:4px;gap:6px}
+body.lay-desk.bulu #s_date{outline:2px solid #7B5CC4;outline-offset:1px}
+body.lay-desk .stab td.nowrap{white-space:nowrap}body.lay-desk .stab td.nowrap .btn+.btn{margin-left:6px}

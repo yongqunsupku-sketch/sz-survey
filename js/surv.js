@@ -8,7 +8,7 @@ const SV = S.surv = {byPid:new Map(), list:[], tot:{g:0, p:0, i:0, a:0}, first:'
 const live = a => (a || []).filter(x => !x.deleted);
 function fromSession(s){
   const vs = live(s.grid_visits), ivs = vs.flatMap(v => live(v.interviews));
-  return {sid:s.session_id, pid:+s.URU_ID, date:s.survey_date || '', surveyors:s.surveyors || [], src:'mac', g:vs.length,
+  return {sid:s.session_id, pid:+s.URU_ID, date:s.survey_date || '', surveyors:s.surveyors || [], src:'mac', g:vs.length, mode:s.entry_mode || '', reg:s.manual_reg_id || '', note:s.manual_note || '',
     p:vs.reduce((a, v) => a + live(v.photos).length, 0), i:ivs.length, a:ivs.reduce((a, iv) => a + live(iv.audio).reduce((b, x) => b + (+x.duration_s || 0), 0), 0)};
 }
 async function api(u){
@@ -24,7 +24,9 @@ SV.collect = async () => {
   SV.err = '';
   if (S.mac && S.mac.ok){
     try { (await api('/api/surveys')).filter(x => (+x.g || 0) >= 1).forEach(x => add(Object.assign(x, {src:'pkg'}))); } catch(e){ SV.err = '读不了调研包文件夹'; console.warn(e); }
-    try { (await api('/api/manual')).forEach(m => { const gs = String(m.grids || '').split(/[,，;；、\s]+/).filter(Boolean);
+    // 补录过的手工登记和它的补录记录合成一行（Mac端修改十二）
+    const regs = new Set(list.map(x => x.reg).filter(Boolean));
+    try { (await api('/api/manual')).filter(m => !regs.has(m.reg_id)).forEach(m => { const gs = String(m.grids || '').split(/[,，;；、\s]+/).filter(Boolean);
       add({sid:'man_' + m.reg_id, reg_id:m.reg_id, pid:+m.URU_ID, date:m.survey_date || '', surveyors:String(m.surveyors || '').split(/[、,，;；\s]+/).filter(Boolean),
         src:'man', g:gs.length || null, grids:gs, p:0, i:0, a:0, note:m.note || ''}); }); } catch(e){ SV.err = '读不了手工登记'; console.warn(e); }
   }

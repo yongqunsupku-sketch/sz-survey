@@ -127,7 +127,7 @@ P5.reportHtml = async (r, d, figs, opts={}) => {
   const grid = v => { const c = v.checklist, cd = cards[v.Cell_UniqueID] || {}, g = v.gps;
     return `<section class="g"><h3>${v.visit_order ? `<span class="n">${v.visit_order}</span>` : ''}网格 <span class="lat">${v.Cell_UniqueID}</span>　${esc(v.grade)} 级　<small>${esc(v.plan.status)}</small></h3>
     <p class="why">${esc(S.data.whyVisit(cd.cat || v.grade))}${cd['数据摘要'] ? ' ' + esc(cd['数据摘要']) : ''}</p>
-    <table class="kv">${k('到达', v.arrived_at ? `<span class="lat">${esc(v.arrived_at.replace('T', ' ').slice(0, 16))}</span>` : '未打卡')}${k('定位', g ? `<span class="lat">${g.lat}, ${g.lon} ±${g.accuracy_m} m</span>${g.inside_grid === false ? '（不在网格内）' : ''}` : '—')}
+    <table class="kv">${k('到达', v.arrived_at ? `<span class="lat">${esc(v.arrived_at.replace('T', ' ').slice(0, 16))}</span>` : r.entry_mode === '补录' ? '补录（无现场打卡）' : '未打卡')}${k('定位', g ? `<span class="lat">${g.lat}, ${g.lon} ±${g.accuracy_m} m</span>${g.inside_grid === false ? '（不在网格内）' : ''}` : '—')}
       ${k('总分 / 全市排序', `<span class="lat">${fmt(cd['总分'], 1)} / ${fmt(cd['全市排序'])}</span>`)}${k('超额降幅（等权）/ 本项目基准', `<span class="lat">${pct(cd['超额降幅_等权'])} / ${pct(cd['本项目_超额降幅'])}</span>`)}
       ${k('店铺 2019→2024–25', `<span class="lat">${fmt(cd['店铺_2019'])} → ${fmt(cd['店铺_2024_25均值'], 1)}</span>`)}${k('距本项目红线', `<span class="lat">${fmt(cd.dist_m)} m</span>`)}
       ${k('现状', esc(c.status))}${k('临街门面', `总数 <span class="lat">${c.frontage_total ?? '—'}</span>，营业 <span class="lat">${c.open ?? '—'}</span>，空置 <span class="lat">${c.vacant ?? '—'}</span>，转让或招租 <span class="lat">${c.to_let ?? '—'}</span>`)}
@@ -158,7 +158,7 @@ section.g{page-break-inside:auto;border-top:1px solid #DEDCD5;padding-top:6px}fi
 @media print{body{margin:0;max-width:none}h2{page-break-after:avoid}.fig{page-break-inside:avoid}}
 </style></head><body>
 <h1>${esc(r.project_name)}　<span class="lat">URU ${r.URU_ID}</span></h1>
-<div class="meta">${esc(r.district)} · ${esc(r.street)}　调研日期 <span class="lat">${esc(r.survey_date)}</span>　${esc(r.time_of_day)}　调研人：${esc((r.surveyors || []).join('、') || '—')}　天气：${esc(r.weather || '—')}<br>
+<div class="meta">${r.entry_mode === '补录' ? '<b>补录</b>：线下调研后补录（不是现场记录），照片按原拍摄时间保存。<br>' : ''}${esc(r.district)} · ${esc(r.street)}　调研日期 <span class="lat">${esc(r.survey_date)}</span>　${esc(r.time_of_day)}　调研人：${esc((r.surveyors || []).join('、') || '—')}　天气：${esc(r.weather || '—')}<br>
 记录编号 <span class="lat">${esc(r.session_id)}</span>　设备 ${esc(r.device)}　更新 <span class="lat">${esc(r.updated_at)}</span>　导出 <span class="lat">${esc(r.exported_at)}</span></div>
 <h2>一、项目属性</h2>${stripCard(S.p1.cardHtml(d, {noToggle:true}))}
 <h2>二、地图一与调研路线</h2><p>实际路线 <span class="lat">${r.route.order.length}</span> 个停靠点，全长 <span class="lat">${fmt(r.route.length_m)}</span> m（网格质心连线）；计划路线 <span class="lat">${r.route.planned_order.length}</span> 个网格。</p>
@@ -173,9 +173,10 @@ function stripCard(h){ return h.replace(/<details class="grp[^"]*"[^>]*>/g, '<di
 
 /* ---------- 导出调研包 ---------- */
 async function nextName(r){
-  const key = `exp_${r.URU_ID}_${S.ymd(r.survey_date)}`;
+  const bl = r.entry_mode === '补录' ? '_补录' : '';
+  const key = `exp_${r.URU_ID}_${S.ymd(r.survey_date)}${bl}`;
   const n = ((await S.store.get('kv', key)) || 0) + 1;
-  return {key, n, name:`深圳实地调研_${r.district}_${r.URU_ID}${r.project_name}_${S.ymd(r.survey_date)}_v${n}`};
+  return {key, n, name:`深圳实地调研_${r.district}_${r.URU_ID}${r.project_name}_${S.ymd(r.survey_date)}${bl}_v${n}`};
 }
 P5.exportPackage = async (opts={withAudio:true, stops:[]}) => {
   const s = S.cur.session; if (!s) return S.toast('当前没有调研记录');

@@ -31,6 +31,9 @@ function newVisit(id, plan){
     checklist:{status:'', frontage_total:null, open:null, vacant:null, to_let:null, business_mix:[], business_other:'', hoarding:'', hoarding_note:'', night_activity:'', transport_note:'', consistency:'', consistency_note:''},
     notes:'', photos:[], interviews:[], deleted:false};
 }
+/* 补录模式（只在电脑端；Mac端修改十二）：手工登记后补录当时的照片和访谈 */
+const BL = () => S.isDesk() && !!S.cur.session && S.cur.session.entry_mode === '补录' && S.cur.session.URU_ID === S.cur.pid;
+P3.isBulu = BL;
 const visits = () => (S.cur.session ? S.cur.session.grid_visits.filter(v => !v.deleted) : []);
 const findVisit = id => S.cur.session && S.cur.session.grid_visits.find(v => v.Cell_UniqueID === id && !v.deleted);
 P3.visits = visits; P3.findVisit = findVisit;
@@ -45,6 +48,7 @@ P3.add = async (id, opts={}) => {
   if (old){ old.deleted = false; v = old; } else { v = newVisit(id); s.grid_visits.push(v); }
   const pl = S.plan && S.plan.get(id);
   if (pl && v.plan.status === '现场新增') v.plan = {status:pl.status, planned_order:pl.order || null, note:pl.note || ''};
+  if (BL() && v.plan.status === '现场新增') v.plan.status = '补录';
   openCell = id; S.touch(); render(); S.maps.overlays();
   if (!opts.quiet){ S.toast(`已添加网格 ${id}`); S.app.show('grid'); }
   return v;
@@ -147,8 +151,19 @@ function checkin(v){
     <div class="ckr">${v.arrived_at ? `<div>到达 <span class="lat">${esc(v.arrived_at.slice(0, 16).replace('T', ' '))}</span></div>` : '<div class="muted">记录到达时间和定位</div>'}
     ${g ? `<div class="small lat">${g.lat}, ${g.lon} ±${g.accuracy_m} m</div>${g.inside_grid === false ? '<div class="warn small">当前位置不在网格内（已保存）</div>' : g.inside_grid ? '<div class="ok small">位置在网格内</div>' : ''}` : v.arrived_at ? '<div class="warn small">未取得定位</div>' : ''}</div></div>`;
 }
+function phLabel(p){
+  const t = p.taken_at || '';
+  return `拍摄 ${esc(t.slice(5, 10))} ${esc(t.slice(11, 16))} · ${p.assign === 'gps' ? '按位置归入' : p.gps ? (p.gps.inside_grid ? '位置在本网格' : '位置不在本网格') : '无定位'}`;
+}
 function photos(v){
   const L0 = v.photos.filter(p => !p.deleted);
+  if (BL()) return `<div class="phbar"><label class="btn pri">导入照片（读取原拍摄时间、位置）<input type="file" accept="image/*,.heic,.heif" multiple data-cell="${v.Cell_UniqueID}" data-photo="${v.Cell_UniqueID}" hidden></label><span class="muted small">${L0.length} 张</span></div>
+    <div class="phs">${L0.map(p => `<div class="ph1" data-pid="${p.photo_id}">
+      <img data-blob="${p.photo_id}" alt="${esc(p.caption || p.file)}">
+      <div class="phm"><div class="small lat muted">${esc(p.file)} · ${phLabel(p)}</div>
+        <input data-cell="${v.Cell_UniqueID}" data-photof="${p.photo_id}" data-k="caption" placeholder="说明" value="${esc(p.caption)}">
+        <div class="tags">${TAGS.map(t => `<button class="tg${p.tags.includes(t) ? ' on' : ''}" data-cell="${v.Cell_UniqueID}" data-ptag="${p.photo_id}" data-val="${t}">${t}</button>`).join('')}</div>
+        <button class="btn sm danger" data-act="delphoto" data-cell="${v.Cell_UniqueID}" data-val="${p.photo_id}">删除照片</button></div></div>`).join('')}</div>`;
   return `<div class="phbar"><label class="btn pri">＋ 拍照<input type="file" accept="image/*" capture="environment" data-cell="${v.Cell_UniqueID}" data-photo="${v.Cell_UniqueID}" hidden></label>
       <label class="btn">从相册选择<input type="file" accept="image/*" multiple data-cell="${v.Cell_UniqueID}" data-photo="${v.Cell_UniqueID}" hidden></label><span class="muted small">${L0.length} 张</span></div>
     <div class="phs">${L0.map(p => `<div class="ph1" data-pid="${p.photo_id}">
@@ -180,7 +195,7 @@ function interviewHtml(v, iv){
   const rec = S.rec.active && S.rec.active.ctx.interview === iv;
   const au = iv.audio.filter(a => !a.deleted);
   return `<div class="iv" data-iv="${I}">
-    <div class="ivhd"><b>访谈 ${esc(I)}</b> <span class="muted">${esc(iv.respondent_type)}${iv.respondent_other ? '：' + esc(iv.respondent_other) : ''}</span> <span class="ok small">已知情同意</span>
+    <div class="ivhd"><b>访谈 ${esc(I)}</b> <span class="muted">${esc(iv.respondent_type)}${iv.respondent_other ? '：' + esc(iv.respondent_other) : ''}</span> <span class="ok small">已知情同意</span>${iv.entry_mode === '补录' && S.isDesk() ? ' <span class="chip src-bl">补录（据当时笔记）</span>' : ''}
       <button class="btn sm danger" data-act="delIv" data-cell="${id}" data-val="${I}">删除访谈</button></div>
     <div class="fl">预设问题（点选后出现回答框）</div>
     <div class="qchips">${avail.map(q => `<button class="qc${sel.has(q.id) ? ' on' : ''}" data-cell="${id}" data-iv="${I}" data-q="${q.id}" title="${esc(q.text)}"><b>${q.id}</b> ${esc(q.text.slice(0, 16))}${q.text.length > 16 ? '…' : ''}</button>`).join('')}</div>
@@ -230,7 +245,7 @@ async function cardHtml(v){
       ${v.plan.note ? `<div class="note">筛查备注：${esc(v.plan.note)}</div>` : ''}
       <div class="row"><button class="btn sm" data-act="focus" data-cell="${id}">在地图上查看</button></div>
       <details class="grp" open><summary>(1) 网格关键信息</summary>${keyInfo(c, p)}</details>
-      <details class="grp" open><summary>(2) 到达打卡</summary>${checkin(v)}</details>
+      ${BL() ? '' : `<details class="grp" open><summary>(2) 到达打卡</summary>${checkin(v)}</details>`}
       <details class="grp" open><summary>(3) 现场核验清单</summary>${checklist(v)}</details>
       <details class="grp" open><summary>(4) 现场照片</summary>${photos(v)}</details>
       <details class="grp" open><summary>(5)(6) 访谈与录音</summary>${interviews(v)}</details>
@@ -252,6 +267,7 @@ async function render(){
   const y = el.scrollTop;
   el.innerHTML = `<div class="pad">
     <h2 class="vt">第三部分　网格调研记录</h2>
+    ${BL() ? buluBanner(s) : ''}
     <div class="addg"><select id="gsel" aria-label="选择调研网格">${selectHtml()}</select><button class="btn pri" id="gadd">添加</button></div>
     <div class="gopt"><label class="chk"><input type="checkbox" id="gshowD"${showD ? ' checked' : ''}> 显示 D 级</label>
     <span class="muted small">也可以在地图上点网格，选“设为调研网格”。</span></div>
@@ -262,6 +278,8 @@ async function render(){
   $('#gshowD').onchange = e => { showD = e.target.checked; render(); };
   $('#gadd').onclick = () => { const id = +$('#gsel').value; if (id) P3.add(id); };
   $('#gsel').onchange = () => { const id = +$('#gsel').value; if (id && S.isDesk()) S.maps.focusCell(id); };
+  document.body.classList.toggle('bulu', BL());
+  const be = $('#bEnd'); if (be) be.onclick = endBulu;
   const st = $('#gstart'); if (st) st.onclick = async () => { await P3.ensureSession(); render(); S.maps.overlays(); S.emit('visits'); };
   loadBlobs(el);
   S.emit('visits');
@@ -284,6 +302,7 @@ function getPath(o, path){ return path.split('.').reduce((x, k) => x && x[k], o)
 const ivOf = (v, I) => v.interviews.find(i => i.interview_id === I);
 
 async function photoFiles(v, files){
+  if (BL()) return addPhotos(v, await readAll(files), '');
   const s = S.cur.session;
   S.busy(true, '正在处理照片…');
   const gps = await S.getPos(8000);
@@ -311,6 +330,113 @@ async function compress(file, maxSide, q){
 }
 P3.compress = compress;
 
+/* ---------- 补录：照片按原拍摄时间、位置保存（Mac端修改十二） ---------- */
+function buluBanner(s){
+  return `<div class="bulu-bn"><div><b>补录</b>　<span class="lat">${esc(s.survey_date)}</span> 线下调研（不是现场记录）· 调研人 ${esc((s.surveyors || []).join('、') || '—')}</div>
+    <div class="small">照片按原拍摄时间、位置保存；不显示“到达打卡”。${s.manual_note ? '登记备注：' + esc(s.manual_note) : ''}</div>
+    <div class="row"><label class="btn pri sm">批量导入照片（按拍摄位置分到网格）<input type="file" id="bBulk" accept="image/*,.heic,.heif" multiple hidden></label><button class="btn sm" id="bEnd">结束补录</button></div></div>`;
+}
+const exifTime = t => { const m = (t || '').match(/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)/); return m ? S.isoLocal(new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6])) : ''; };
+async function readAll(files){
+  const out = [];
+  for (const file of files){
+    const x = await S.exif.read(file);
+    out.push({file, taken: x.taken ? exifTime(x.taken) : (file.lastModified ? S.isoLocal(new Date(file.lastModified)) : ''), exifTime: !!x.taken, gps: x.gps || null});
+  }
+  return out.sort((a, b) => (a.taken || '').localeCompare(b.taken || ''));
+}
+function cellOfGps(g){
+  const d = S.maps.D; if (!g || !d) return null;
+  const [c, r] = S.data.cellAt(g.lon, g.lat);
+  const f = d.grids.features.find(f => f.properties.col === c && f.properties.row === r);
+  return f ? f.properties.id : null;
+}
+async function addPhotos(v, items, how){
+  const s = S.cur.session; let bad = 0, heic = 0;
+  S.busy(true, '正在处理照片…');
+  for (const it of items){
+    try {
+      const blob = await compress(it.file, 2000, 0.85);
+      s.seq.photo[v.Cell_UniqueID] = (s.seq.photo[v.Cell_UniqueID] || 0) + 1;
+      const n = s.seq.photo[v.Cell_UniqueID], pid = S.sid('P');
+      await S.store.put('blobs', pid, blob);
+      const gps = it.gps ? {lat:it.gps.lat, lon:it.gps.lon, accuracy_m:null, source:'exif', inside_grid: cellOfGps(it.gps) === v.Cell_UniqueID} : null;
+      v.photos.push({photo_id:pid, file:`${S.ymd(s.survey_date)}_${s.URU_ID}_${v.Cell_UniqueID}_${S.pad(n)}.jpg`, taken_at:it.taken, gps,
+        caption:'', tags:[], size:blob.size, deleted:false, entry_mode:'补录', assign:how || '', original_name:it.file.name || ''});
+    } catch(e){ console.error(e); if (S.exif.isHeic(it.file)) heic++; else bad++; }
+  }
+  S.touch(); S.busy(false); render();
+  if (heic) S.toast(`有 ${heic} 张 HEIC 照片这个浏览器读不了：请先在“照片”App 里选中照片 → 文件 → 导出 → JPEG（勾选“位置信息”）后再导入`, {ms:9000});
+  if (bad) S.toast(`有 ${bad} 张照片无法读取`);
+}
+async function canDecode(file){
+  try { const b = await createImageBitmap(file); b.close && b.close(); return true; } catch(e){ return false; }
+}
+async function bulkImport(files){
+  if (!BL()) return;
+  S.busy(true, '正在读取照片信息…');
+  const items = await readAll(files), groups = new Map(), out = [], nog = [], heic = [];
+  for (const it of items){
+    if (S.exif.isHeic(it.file) && !await canDecode(it.file)){ heic.push(it); continue; }
+    if (!it.gps){ nog.push(it); continue; }
+    const id = cellOfGps(it.gps);
+    if (id == null) out.push(it); else { if (!groups.has(id)) groups.set(id, []); groups.get(id).push(it); }
+  }
+  S.busy(false);
+  const have = new Set(visits().map(v => v.Cell_UniqueID));
+  const ids = [...groups.keys()].sort((a, b) => groups.get(b).length - groups.get(a).length);
+  const tgt = [...new Set([...visits().map(v => v.Cell_UniqueID), ...ids])];
+  const opts = (tgt.length ? tgt : optionList().map(p => p.id)).map(id => `<option value="${id}">网格 ${id}</option>`).join('') + '<option value="">不导入</option>';
+  const ds = [...new Set(items.map(x => (x.taken || '').slice(0, 10)).filter(Boolean))].sort();
+  const nIn = ids.reduce((a, id) => a + groups.get(id).length, 0);
+  const html = `<p>共选了 <b class="lat">${items.length}</b> 张照片${ds.length ? `（拍摄于 <span class="lat">${esc(ds.length > 1 ? ds[0] + ' 至 ' + ds[ds.length - 1] : ds[0])}</span>）` : ''}。</p>
+    <table class="stab"><thead><tr><th>归入</th><th>张数</th><th>说明</th></tr></thead><tbody>
+    ${ids.map(id => `<tr><td>网格 <span class="lat">${id}</span>${have.has(id) ? '' : '（新加）'}</td><td class="lat">${groups.get(id).length}</td><td>按拍摄位置${have.has(id) ? '' : '，自动加入调研网格'}</td></tr>`).join('')}
+    ${out.length ? `<tr><td>2 km 范围外</td><td class="lat">${out.length}</td><td>不导入</td></tr>` : ''}
+    ${nog.length ? `<tr><td>没有位置信息</td><td class="lat">${nog.length}</td><td>放到：<select id="bNog" style="width:auto;max-width:220px;display:inline-block">${opts}</select></td></tr>` : ''}
+    ${heic.length ? `<tr><td>读不了（HEIC）</td><td class="lat">${heic.length}</td><td>不导入</td></tr>` : ''}
+    </tbody></table>
+    <p class="muted small">照片保留原拍摄时间；位置只用来判断网格。iPhone 的 HEIC 照片如果读不了，请先在“照片”App 里导出为 JPEG（勾选“位置信息”）。</p>`;
+  const nAll = nIn + nog.length;
+  if (!nAll){ await S.dialog({title:'批量导入照片（补录）', html}); return; }
+  const ok = await S.dialog({title:'批量导入照片（补录）', wide:true, html, buttons:[{label:'取消', value:false}, {label:`导入 ${nAll} 张`, value:true, cls:'pri'}]});
+  const sel = $('#bNog'), nogTo = sel ? +sel.value || null : null;
+  if (!ok) return;
+  for (const id of ids){ const v = findVisit(id) || await P3.add(id, {quiet:true}); if (v) await addPhotos(v, groups.get(id), 'gps'); }
+  if (nog.length && nogTo){ const v = findVisit(nogTo) || await P3.add(nogTo, {quiet:true}); if (v) await addPhotos(v, nog, 'manual'); }
+  S.maps.overlays(); S.emit('visits');
+  S.toast(`已导入 ${nIn + (nogTo ? nog.length : 0)} 张照片`);
+}
+/* 从手工登记开始补录：新建一条“补录”调研记录并打开项目 */
+P3.startBulu = async m => {
+  const pid = +m.pid;
+  const ex = (await S.store.all('sessions')).find(x => x.manual_reg_id && x.manual_reg_id === m.reg_id);
+  if (ex){ await S.app.openSession(ex.session_id); S.app.show('grid'); render(); return; }
+  await S.app.go(pid);
+  if (S.cur.pid !== pid) return;
+  const s = S.newSession(pid), now = S.isoLocal();
+  Object.assign(s, {survey_date:m.date || s.survey_date, surveyors:S.splitNames(m.surveyors), entry_mode:'补录', manual_reg_id:m.reg_id || '', manual_note:m.note || '', created_at:now, updated_at:now});
+  await S.store.put('sessions', s.session_id, S.clone(s));
+  await S.app.openSession(s.session_id, {quiet:true});
+  const bad = [];
+  for (const g of (m.grids || [])){ const id = +g; if (!id || !S.maps.D.byId.get(id)){ bad.push(g); continue; } await P3.add(id, {quiet:true}); }
+  openCell = null; S.touch(); await S.flush(); render(); S.maps.overlays(); S.emit('visits'); S.app.show('grid');
+  S.toast(`已开始补录：URU ${pid}　${s.survey_date}${bad.length ? `；网格 ${bad.join('、')} 不在本项目 2 km 范围内，未加入` : ''}`, {ms:6000});
+};
+async function endBulu(){
+  const s = S.cur.session; if (!s) return;
+  if (!await S.dialog({title:'结束补录', html:`<p>这次补录会归档到“历史调研”，之后可以重新打开继续补。${s.exported_at ? '' : '<br><span class="warn">还没有导出调研包。</span>'}</p>`,
+    buttons:[{label:'取消', value:false}, {label:'结束补录', value:true, cls:'pri'}]})) return;
+  await S.flush();
+  if (S.hasContent(s)){ s.status = 'archived'; s.archived_at = S.isoLocal(); await S.store.put('sessions', s.session_id, S.clone(s)); }
+  else await S.store.del('sessions', s.session_id);
+  await S.store.del('kv', 'active');
+  S.cur.session = null; S.emit('session-cleared');
+  const st = S.settings; $('#s_date').value = st.date || S.today(); $('#s_tod').value = st.tod || '白天'; $('#s_who').value = st.surveyors || ''; $('#s_weather').value = st.weather || '';
+  openCell = null; render(); S.maps.overlays(); S.surv.refresh();
+  S.toast('补录已结束，记录在“历史调研”和“调研总览”里');
+}
+
 function bind(){
   const el = $('#vGrid');
   el.addEventListener('input', e => {
@@ -324,6 +450,7 @@ function bind(){
     const t = e.target, id = +t.dataset.cell;
     if (t.id && t.id.startsWith('ivType_')){ const o = $('#ivOther_' + t.id.slice(7)); o.hidden = t.value !== '其他'; }
     if (t.id && t.id.startsWith('ivConsent_')){ const b = el.querySelector(`[data-act="ivcreate"][data-cell="${t.id.slice(10)}"]`); if (b) b.disabled = !t.checked; }
+    if (t.id === 'bBulk' && t.files.length){ const fs = [...t.files]; t.value = ''; await bulkImport(fs); return; }
     if (t.id === 'dictate'){ const ok = S.rec.dictate(t.checked, (fin, tmp) => { const d = $('#draft'); if (d) d.innerHTML = esc(fin) + (tmp ? `<span class="muted">${esc(tmp)}</span>` : ''); }); if (t.checked && ok === false){ t.checked = false; S.toast('实时听写不可用（需联网，且浏览器支持）'); } }
     if (!id) return;
     const v = findVisit(id); if (!v) return;
@@ -367,6 +494,7 @@ function bind(){
         const type = $('#ivType_' + id).value;
         v.interviews.push({interview_id:'I' + S.pad(s.seq.interview), respondent_type:type, respondent_other: type === '其他' ? $('#ivOther_' + id).value : '',
           consent:true, consent_at:S.isoLocal(), consent_audio:false, answers:[], custom:[], notes:'', audio:[], created_at:S.isoLocal(), deleted:false});
+        if (BL()) v.interviews[v.interviews.length - 1].entry_mode = '补录';
         S.touch(); render(); break; }
       case 'delIv': if (await S.confirm2('删除这次访谈？其中的回答和录音也会隐藏。')){ ivOf(v, t.dataset.val).deleted = true; S.touch(); render(); } break;
       case 'addCustom': ivOf(v, t.dataset.iv).custom.push({question:'', answer:''}); S.touch(); render(); break;
@@ -391,6 +519,7 @@ P3.init = () => {
   bind();
   S.on('project', () => { openCell = null; render(); });
   S.on('session-loaded', () => render());
+  S.on('session-cleared', () => document.body.classList.toggle('bulu', BL()));
   S.on('plan', () => { if (!S.cur.session) render(); });
   document.addEventListener('click', e => {
     const a = e.target.closest('[data-setgrid]'); if (a){ S.maps.dt.closePopup(); S.maps.hi.closePopup(); P3.add(+a.dataset.setgrid); }
