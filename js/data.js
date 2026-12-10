@@ -10,15 +10,79 @@ const CATORD = {E:0, A:1, B:2, C:3, CMP:4, D:5, X_OVERLAP:6, X_NOPOI:7};
 const D = S.data = {IDX:null, GEO:null, GEO_BY:new Map(), byPid:new Map(), RULES:null, QB:null, GRADES, CATORD};
 const CH = new Map(), CC = new Map(), PC = new Map(), OWN = new Map();
 
+/* 加密数据（GitHub 网页）：enc/ 下每个文件 = 12 字节 iv + AES-GCM(gzip(JSON))；密钥由密码经 PBKDF2 派生，首次输入后记在本机 */
+const ENC = S.enc = {meta:null, key:null, on:false, pending:null};
+const b64d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const b64e = u => { let s = ''; new Uint8Array(u).forEach(c => s += String.fromCharCode(c)); return btoa(s); };
+const KEYNAME = () => 'sv_enc_key_' + ENC.meta.id;
+async function encMeta(){
+  if (ENC.meta) return ENC.meta;
+  let r = null; try { r = await fetch('enc/meta.json', {cache:'no-cache'}); } catch(e){}
+  if (r && r.ok){ ENC.meta = await r.json(); try { localStorage.setItem('sv_enc_meta', JSON.stringify(ENC.meta)); } catch(e){} return ENC.meta; }
+  /* 离线：用上次联网时记下的说明文件 */
+  const m = (() => { try { return JSON.parse(localStorage.getItem('sv_enc_meta') || 'null'); } catch(e){ return null; } })();
+  if (m) return (ENC.meta = m);
+  throw new Error('enc ' + (r ? r.status : 'offline'));
+}
+const decrypt = (key, buf) => { const u = new Uint8Array(buf); return crypto.subtle.decrypt({name:'AES-GCM', iv:u.slice(0, 12)}, key, u.slice(12)); };
+async function gunzip(buf){
+  if (!self.DecompressionStream) throw new Error('系统版本过低，请把 iPhone 升级到 iOS 16.4 或以上');
+  return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+}
+async function keyOk(k){ try { return new TextDecoder().decode(await decrypt(k, b64d(ENC.meta.check))) === 'sz-survey-ok'; } catch(e){ return false; } }
+const rawKey = bits => crypto.subtle.importKey('raw', bits, 'AES-GCM', false, ['decrypt']);
+async function askKey(){
+  const m = await encMeta();
+  const saved = localStorage.getItem(KEYNAME());
+  if (saved){ const k = await rawKey(b64d(saved)); if (await keyOk(k)) return k; localStorage.removeItem(KEYNAME()); }
+  if (!crypto.subtle) throw new Error('需要通过 https 网址打开');
+  let msg = '';
+  for (;;){
+    setTimeout(() => { const i = document.getElementById('encpw'); if (i) i.onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); const b = document.querySelector('#dlgIn .dlgf .pri'); b && b.click(); } }; }, 60);
+    const v = await S.dialog({title:'输入数据密码', html:`<p>项目数据加密存放在网上，第一次使用要输入一次密码，之后这台设备会记住。</p>
+      <input type="password" id="encpw" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="数据密码" style="width:100%">${msg}`,
+      buttons:[{label:'改用现场包', value:'pack'}, {label:'确定', value:'ok', cls:'pri'}]});
+    if (v === 'pack'){ const e = new Error('已选择改用现场包'); e.skip = true; throw e; }
+    const pw = ((document.getElementById('encpw') || {}).value || '').trim();
+    if (!pw){ msg = '<p class="warn small">请输入密码</p>'; continue; }
+    S.busy(true, '正在验证密码…');
+    let bits;
+    try {
+      const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+      bits = await crypto.subtle.deriveBits({name:'PBKDF2', salt:b64d(m.salt), iterations:m.iter, hash:'SHA-256'}, base, 256);
+    } finally { S.busy(false); }
+    const k = await rawKey(bits);
+    if (await keyOk(k)){ localStorage.setItem(KEYNAME(), b64e(bits)); S.toast('密码正确，本机已记住'); return k; }
+    msg = '<p class="warn small">密码不对，请再试一次。</p>';
+  }
+}
+async function encKey(){
+  if (ENC.key) return ENC.key;
+  if (!ENC.pending) ENC.pending = askKey().then(k => (ENC.key = k)).finally(() => { ENC.pending = null; });
+  return ENC.pending;
+}
+ENC.forget = () => { try { Object.keys(localStorage).filter(k => k.startsWith('sv_enc_key_')).forEach(k => localStorage.removeItem(k)); } catch(e){} ENC.key = null; };
+ENC.remembered = () => { try { return Object.keys(localStorage).some(k => k.startsWith('sv_enc_key_')); } catch(e){ return false; } };
+async function packHit(u){
+  /* 现场包数据优先；后台离线服务尚未接管时（iPhone 首次打开、刚导入现场包）也能直接读 */
+  try { if (self.caches){ const c = await caches.open('svdata'), hit = await c.match(new URL(u, location.href).href.split('?')[0]); if (hit) return hit.json(); } } catch(e){}
+  return undefined;
+}
 async function getJSON(u){
-  let r = null, err = null;
-  try { r = await fetch(u); } catch(e){ err = e; }
-  if (r && r.ok) return r.json();
-  /* 后台离线服务尚未接管时（iPhone 首次打开、刚导入现场包），直接读现场包缓存 */
-  try {
-    if (self.caches){ const c = await caches.open('svdata'), hit = await c.match(new URL(u, location.href).href.split('?')[0]); if (hit) return hit.json(); }
-  } catch(e){}
-  throw err || new Error(`${u} ${r ? r.status : ''}`);
+  if (!ENC.on){
+    let r = null, err = null;
+    try { r = await fetch(u); } catch(e){ err = e; }
+    if (r && r.ok) return r.json();
+    const h = await packHit(u); if (h !== undefined) return h;
+    if (!/^data\//.test(u)) throw err || new Error(`${u} ${r ? r.status : ''}`);
+    try { await encMeta(); ENC.on = true; } catch(e){ throw err || new Error(`${u} ${r ? r.status : ''}`); }
+  } else {
+    const h = await packHit(u); if (h !== undefined) return h;
+  }
+  const key = await encKey();
+  const r2 = await fetch('enc/' + u.replace(/^data\//, '') + '.bin');
+  if (!r2.ok) throw new Error(`${u} ${r2.status}`);
+  return JSON.parse(await gunzip(await decrypt(key, await r2.arrayBuffer())));
 }
 D.getJSON = getJSON;
 

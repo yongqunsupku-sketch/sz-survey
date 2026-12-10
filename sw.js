@@ -1,5 +1,5 @@
 /* 离线（吉林一号瓦片随现场包导入，存于 tiles/ 路径）：应用外壳先用缓存再后台更新；data/ 先查现场包缓存；瓦片先查现场包与浏览缓存，离线时返回 504 让地图用低精度替代 */
-const VER = 'v5-20261210';
+const VER = 'v6-20261210';
 const SHELL = 'svshell-' + VER;
 const FILES = ['./', 'index.html', 'css/app.css', 'vendor/leaflet.css', 'vendor/leaflet.js', 'vendor/proj4.js', 'vendor/jszip.min.js',
   'js/core.js', 'js/store_idb.js', 'js/data.js', 'js/maps.js', 'js/p1.js', 'js/rec.js', 'js/p3.js', 'js/p4.js', 'js/snap.js', 'js/p5.js', 'js/plan.js', 'js/pack.js', 'js/pages.js', 'js/app.js',
@@ -32,6 +32,20 @@ async function data(req){
   if (hit){ fetch(req).then(r => { if (r.ok) c.put(u, r.clone()); }).catch(() => {}); return hit; }
   try { return await fetch(req); } catch(e){ return new Response(JSON.stringify({error:'offline'}), {status:504, headers:{'content-type':'application/json'}}); }
 }
+/* 加密数据：meta.json 先联网；.bin 先用缓存（看过的项目离线可用），后台更新 */
+async function enc(req, u){
+  const c = await caches.open('svenc');
+  if (u.pathname.endsWith('/meta.json')){
+    try { const r = await fetch(req); if (r.ok){ const old = await c.match(u.pathname); const j = await r.clone().json();
+      if (old){ const o = await old.json(); if (o.id !== j.id || o.generated_at !== j.generated_at){ for (const k of await c.keys()) if (!k.url.endsWith('/meta.json')) await c.delete(k); } }
+      c.put(u.pathname, r.clone()); } return r; }
+    catch(e){ return (await c.match(u.pathname)) || new Response('', {status:504}); }
+  }
+  const hit = await c.match(u.pathname);
+  if (hit) return hit;
+  try { const r = await fetch(req); if (r.ok) c.put(u.pathname, r.clone()); return r; }
+  catch(e){ return new Response('', {status:504, statusText:'offline'}); }
+}
 async function shell(req){
   const c = await caches.open(SHELL), hit = await c.match(req, {ignoreSearch:true});
   const net = fetch(req).then(r => { if (r.ok) c.put(req, r.clone()); return r; }).catch(() => null);
@@ -44,6 +58,7 @@ self.addEventListener('fetch', e => {
   if (u.origin !== location.origin) return;
   if (u.pathname.includes('/api/') || u.pathname.includes('/jl1/')) return;
   if (u.pathname.includes('/data/')) return e.respondWith(data(req));
+  if (u.pathname.includes('/enc/')) return e.respondWith(enc(req, u));
   if (u.pathname.includes('/tiles/')) return e.respondWith(tile(req));
   e.respondWith(shell(req));
 });

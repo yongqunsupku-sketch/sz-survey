@@ -135,6 +135,7 @@ R.set = async () => {
     <section class="box"><h3>本机存储</h3>
       <table class="kv"><tr><th>存储方式</th><td>${S.store.persistent ? '本机数据库（关闭浏览器后保留）' : '<span class="warn">预览：不保存</span>'}</td></tr>
         <tr><th>调研记录</th><td class="lat">${sessions.length}</td></tr>
+        <tr><th>网上数据</th><td>${S.enc && S.enc.on ? (S.enc.remembered() ? '加密，本机已记住密码 <button class="btn sm" id="encForget">忘记密码</button>' : '加密，未输入密码') : '直接读取本机或现场包数据'}</td></tr>
         <tr><th>已用 / 可用</th><td class="lat">${est ? `${S.fmtBytes(est.usage)} / ${S.fmtBytes(est.quota)}` : '—'}</td></tr></table>
       <h4>现场包</h4>
       ${packs.length ? `<ul class="hlist">${packs.map(p => `<li><b class="lat">${esc(p.date)}</b> ${p.projects.map(x => 'URU ' + x).join('、')} · <span class="lat">${S.fmtBytes(p.bytes)}</span> · <span class="lat">${p.n}</span> 个文件 <button class="btn sm danger" data-pdel="${esc(p.id)}">删除</button></li>`).join('')}</ul>` : '<p class="muted small">本机没有现场包。</p>'}
@@ -168,6 +169,7 @@ R.set = async () => {
   $$('[data-lay]').forEach(b => b.onclick = () => { st.layout = b.dataset.lay; S.saveSettings(); S.app.layout(); R.set(); });
   $$('[data-pdel]').forEach(b => b.onclick = async () => { if (await S.confirm2('删除这个现场包的离线数据和瓦片？')){ await S.pack.remove(b.dataset.pdel); R.set(); } });
   $('#setPack').onclick = async () => { const f = await S.pickFile('.zip'); if (f){ await S.pack.importZip(f); R.set(); } };
+  if ($('#encForget')) $('#encForget').onclick = async () => { if (await S.confirm2('忘记数据密码？下次打开需要重新输入。', '忘记密码')){ S.enc.forget(); R.set(); } };
   $('#setRt').onclick = async () => { try { await caches.delete('svtiles-rt'); S.toast('已清除'); } catch(e){} };
   const tset = () => { T.lgcMax = +$('#t_lgc').value; T.img2km = +$('#t_i2').value; T.img1km = +$('#t_i1').value; T.planMax = +$('#t_pm').value; T.planR = +$('#t_pr').value; T.planReleases = $('#t_rel').value; S.saveSettings(); };
   ['t_lgc', 't_i2', 't_i1', 't_pm', 't_pr', 't_rel'].forEach(id => $('#' + id).addEventListener('change', tset));
