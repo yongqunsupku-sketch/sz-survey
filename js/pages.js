@@ -247,6 +247,9 @@ R.plan = async () => {
 let sumMap = null, DIST = null;
 const SRC = {mac:'Mac 记录', pkg:'调研包', man:'手工登记'};
 const srcName = s => s.mode === '补录' ? '补录' : SRC[s.src];
+/* Mac端修改十七：全市拆除重建项目总数（NewURU_SZ20261023_v10「区域」列，共 1151 个），浅色参考；占比、分级仍按 532 个研究项目 */
+const ALLN = {龙岗:270, 宝安:201, 龙华:164, 南山:130, 罗湖:102, 福田:77, 坪山:66, 光明:55, 大鹏:44, 盐田:42};
+const ALLT = 1151;
 const fillOf = r => { const x = r && r.n ? r.v / r.n : 0; return x === 0 ? '#F4F3EF' : x < 0.05 ? '#F6D5CF' : x < 0.10 ? '#EE9A8C' : '#D2493A'; };
 const LABPOS = {'南山':[22.555, 113.935], '宝安':[22.67, 113.86], '大鹏':[22.6, 114.5], '龙岗':[22.70, 114.24], '盐田':[22.585, 114.27], '福田':[22.545, 114.05], '罗湖':[22.58, 114.135], '龙华':[22.69, 114.03], '光明':[22.76, 113.93], '坪山':[22.70, 114.36]};
 function projCen(pid){
@@ -288,10 +291,10 @@ R.sum = async () => {
         <div class="kpi"><div class="k">录音</div><div class="v"><span class="lat">${(T.a / 3600).toFixed(1)}</span> 小时</div></div>
         <div class="kpi"><div class="k">调研日期</div><div class="v sm lat">${SV.first ? esc(SV.first.slice(5)) + ' 至 ' + esc(SV.last.slice(5)) : '—'}</div><div class="k lat">${SV.first ? esc(SV.first.slice(0, 4) === SV.last.slice(0, 4) ? SV.first.slice(0, 4) : SV.first.slice(0, 4) + '–' + SV.last.slice(0, 4)) : ''}</div></div>
       </div>
-      <h3 class="sh">分区</h3>
-      <table class="stab"><thead><tr><th>区</th><th>已调研 / 项目</th><th>占比</th>${G.map(g => `<th>${g}</th>`).join('')}</tr></thead><tbody>
-        ${rows.map(r => `<tr><td>${esc(r.d)}</td><td class="lat"><b>${r.v}</b> / ${r.n}</td><td><span class="bar"><i style="width:${Math.min(100, r.v / r.n * 100 * 5)}%"></i></span><span class="lat small">${pct(r.v, r.n)}</span></td>${r.g.map(([a, b]) => `<td class="lat ${a ? '' : 'muted'}">${a} / ${b}</td>`).join('')}</tr>`).join('')}
-        <tr class="tot"><td>合计</td><td class="lat"><b>${nV}</b> / ${P.length}</td><td class="lat small">${pct(nV, P.length)}</td>${tg.map(([a, b]) => `<td class="lat">${a} / ${b}</td>`).join('')}</tr>
+      <h3 class="sh">分区 <span class="muted small">占比和分级按 532 个研究项目计算；浅色总项目为全市 1151 个更新项目，仅作参考</span></h3>
+      <table class="stab"><thead><tr><th>区</th><th>已调研 / 研究项目 <span class="allp">/ 总项目</span></th><th>占比</th>${G.map(g => `<th>${g}</th>`).join('')}</tr></thead><tbody>
+        ${rows.map(r => `<tr><td>${esc(r.d)}</td><td class="lat"><b>${r.v}</b> / ${r.n} <span class="allp">/ ${ALLN[r.d] ?? '—'}</span></td><td><span class="bar"><i style="width:${Math.min(100, r.v / r.n * 100 * 5)}%"></i></span><span class="lat small">${pct(r.v, r.n)}</span></td>${r.g.map(([a, b]) => `<td class="lat ${a ? '' : 'muted'}">${a} / ${b}</td>`).join('')}</tr>`).join('')}
+        <tr class="tot"><td>合计</td><td class="lat"><b>${nV}</b> / ${P.length} <span class="allp">/ ${ALLT}</span></td><td class="lat small">${pct(nV, P.length)}</td>${tg.map(([a, b]) => `<td class="lat">${a} / ${b}</td>`).join('')}</tr>
       </tbody></table>
       <h3 class="sh">已调研清单 <span class="muted small">按日期，最近在前</span></h3>
       ${ses.length ? `<table class="stab list"><thead><tr><th>日期</th><th>区</th><th>项目</th><th>网格</th><th>来源</th><th></th></tr></thead><tbody>
