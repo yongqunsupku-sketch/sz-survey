@@ -172,6 +172,12 @@ function getPos(timeout=10000){
   });
 }
 
-Object.assign(S, {$, $$, esc, fmt, pct, pad, isoLocal, today, hms, ymd, uuid, sid, clone, sleep, isMac, isIOS, device, fmtBytes, fmtDur,
+/* 滑块左侧填充：按当前值设 --p，配合 CSS 让 0% 在最左、100% 在最右 */
+function rng(el){ if (!el) return; const mn = +el.min || 0, mx = el.max === '' ? 100 : +el.max, v = +el.value; el.style.setProperty('--p', (mx > mn ? (v - mn) / (mx - mn) * 100 : 0) + '%'); }
+function rngAll(){ document.querySelectorAll('input[type=range]').forEach(rng); }
+document.addEventListener('input', e => { if (e.target && e.target.type === 'range') rng(e.target); }, true);
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', rngAll); else rngAll();
+
+Object.assign(S, {rng, rngAll, $, $$, esc, fmt, pct, pad, isoLocal, today, hms, ymd, uuid, sid, clone, sleep, isMac, isIOS, device, fmtBytes, fmtDur,
   toast, busy, dialog, confirm2, loadSettings, saveSettings, touch, flush, markSaved, newSession, splitNames, hasContent, saveBlob, pickFile, getPos});
 })(window.S);

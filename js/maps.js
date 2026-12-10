@@ -328,7 +328,7 @@ function layerFor(s){
   return tcache.get(k);
 }
 function setStop(i, force){
-  if (i === cur && !force) return; cur = i; $('#tl').value = i;
+  if (i === cur && !force) return; cur = i; $('#tl').value = i; S.rng($('#tl'));
   const s = stops[i]; if (!s) return;
   $$('.stop').forEach((b, j) => b.classList.toggle('on', j === i));
   const on = $('.stop.on'), box = $('#stops'); if (on && box && box.scrollWidth > box.clientWidth) box.scrollLeft = Math.max(0, on.offsetLeft - box.offsetLeft - 40);
