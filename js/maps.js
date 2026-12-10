@@ -196,23 +196,20 @@ M.init = () => {
   M._lock = v => { lock = v; };
   let rT; window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(M.refresh, 120); });
   window.addEventListener('online', () => M.reloadTiles(true));
-  $('#reimg').onclick = () => M.reloadTiles();
+  $('#reimg').onclick = e => { e.currentTarget.blur(); M.reloadTiles(); };
 };
 /* 重新加载底图与影像：放弃卡住或失败的瓦片，三张地图全部重新请求 */
 M.reloadTiles = quiet => {
   if (!dt) return;
   RV++; lowCount.clear(); ['low1','low2'].forEach(i => lowBadge(null, i));
   for (const m of [dt, ov, hi]) m.eachLayer(l => { if (l instanceof FTile) l.redraw(); });
-  imgWatch();
-  if (quiet) return;
-  const b = $('#reimg'); b.classList.add('busy'); b.textContent = '正在重新加载…';
-  setTimeout(() => { b.classList.remove('busy'); if (!b.classList.contains('warn')) b.textContent = '↻ 重新加载影像'; }, 1500);
+  imgWatch();  /* 按完不弹任何提示；10 秒内仍没加载出来，按钮变红 */
 };
 /* 切换到某一期影像后 10 秒仍没有任何瓦片加载成功，按钮变红提示 */
 let watchT = 0;
 function imgWatch(){
   clearTimeout(watchT); const b = $('#reimg'); if (!b) return;
-  const setWarn = on => { b.classList.toggle('warn', on); if (!b.classList.contains('busy')) b.textContent = on ? '影像没加载出来，点此重试' : '↻ 重新加载影像'; };
+  const setWarn = on => { b.classList.toggle('warn', on); b.textContent = on ? '影像没加载出来，点此重试' : '↻ 重新加载影像'; };
   setWarn(false);
   const Lx = imgLayer; if (!Lx) return;
   let ok = false; const f = () => { ok = true; setWarn(false); }; Lx.once('tileok', f);

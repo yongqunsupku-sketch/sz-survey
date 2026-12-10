@@ -240,6 +240,11 @@ PG.init = () => {
     e.preventDefault(); $('#menu').classList.remove('open'); PG.open(b.dataset.page);
   });
   $('#pgBack').onclick = PG.close;
+  /* 菜单里的“导入现场包”：必须在点击当下打开选择框（iPhone 要求） */
+  $('#mPack').onclick = async e => {
+    e.preventDefault(); e.stopPropagation(); $('#menu').classList.remove('open');
+    const f = await S.pickFile('.zip'); if (f) await S.pack.importZip(f);
+  };
   $('#more').onclick = e => { e.stopPropagation(); $('#menu').classList.toggle('open'); };
   document.addEventListener('click', e => { if (!e.target.closest('#menu') && !e.target.closest('#more')) $('#menu').classList.remove('open'); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && curPage && $('#dlg').hidden) PG.close(); });
