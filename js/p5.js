@@ -68,13 +68,17 @@ P5.geojson = (r, d) => {
 };
 
 /* ---------- 地图截图 ---------- */
-async function figures(r, d, stopIdx, warm=false){
+async function figures(r, d, stopIdx, warm=false, st=null){
   const out = [];
   const M = S.maps, CAT = M.COL;
+  /* 只依赖传进来的项目数据 d（Mac 录入手机调研包时，补画的项目不一定是当前打开的项目） */
+  const k2 = d.bbox2km, B2 = L.latLngBounds([k2[1], k2[0]], [k2[3], k2[2]]);
+  st = st || M.stopsFor(d);
+  if (!warm) S.snap.resetHosts();
   const pts = ids => ids.map(id => d.byId.get(id)).filter(Boolean).map(f => [f.properties.c[1], f.properties.c[0]]);
   const ro = pts(r.route.order), rp = pts(r.route.planned_order);
   const sel = d.nearby.features.find(f => f.properties.selected);
-  let b = sel ? L.geoJSON(sel).getBounds() : M.bounds2km();
+  let b = sel ? L.geoJSON(sel).getBounds() : B2;
   [...ro, ...rp].forEach(p => { b = b.extend(p); });
   b = b.pad(0.18);
   const drawVec = (img) => (ctx, P) => {
@@ -97,23 +101,24 @@ async function figures(r, d, stopIdx, warm=false){
     for (const v of r.grid_visits){ const f = d.byId.get(v.Cell_UniqueID); if (!f) continue; const [x, y] = P(f.properties.c[1], f.properties.c[0]);
       ctx.lineWidth = 3; ctx.strokeStyle = img ? '#000' : '#fff'; ctx.strokeText(String(v.Cell_UniqueID), x, y + 24); ctx.fillStyle = img ? '#FFD21F' : '#111'; ctx.fillText(String(v.Cell_UniqueID), x, y + 24); }
   };
-  const st = M.stops(), jobs = [];
+  const jobs = [];
   /* 几张图同时下载、同时画（原来是一张画完再画下一张） */
-  jobs.push(S.snap.render({fetchOnly:warm, bounds:M.bounds2km(), W:900, H:900, layers:[{url:M.LGC_BASE, maxNative:16}], draw:(ctx, P, z, W, H) => {
+  jobs.push(S.snap.render({fetchOnly:warm, bounds:B2, W:900, H:900, layers:[{url:M.LGC_BASE, maxNative:16, mk:'lgc'}], draw:(ctx, P, z, W, H) => {
       drawVec(false)(ctx, P); const nw = P(b.getNorth(), b.getWest()), se = P(b.getSouth(), b.getEast());
       ctx.strokeStyle = '#111'; ctx.lineWidth = 2.5; ctx.strokeRect(nw[0], nw[1], se[0] - nw[0], se[1] - nw[1]); S.snap.furniture(ctx, P, z, W, H, M.ATTR_LGC); }})
     .then(ov => ({name:'map1_overview.png', title:'地图一　总览（方框为放大范围）', canvas:ov.canvas})));
-  jobs.push(S.snap.render({fetchOnly:warm, bounds:b, W:1600, H:1200, layers:[{url:M.LGC_BASE, maxNative:16}, {url:M.LGC_REF, maxNative:16}], draw:(ctx, P, z, W, H) => { drawVec(false)(ctx, P); S.snap.furniture(ctx, P, z, W, H, M.ATTR_LGC); }})
+  jobs.push(S.snap.render({fetchOnly:warm, bounds:b, W:1600, H:1200, layers:[{url:M.LGC_BASE, maxNative:16, mk:'lgc'}, {url:M.LGC_REF, maxNative:16, mk:'ref', optional:true}], draw:(ctx, P, z, W, H) => { drawVec(false)(ctx, P); S.snap.furniture(ctx, P, z, W, H, M.ATTR_LGC); }})
     .then(dt => ({name:'map1_detail_route.png', title:'地图一　放大与调研路线', canvas:dt.canvas})));
   for (const i of stopIdx){
     const s = st[i]; if (!s || s.gap) continue;
-    jobs.push(S.snap.render({fetchOnly:warm, bounds:b, W:1600, H:1200, layers:[{url:s.url, maxNative:s.maxz || 19}], draw:(ctx, P, z, W, H) => {
+    jobs.push(S.snap.render({fetchOnly:warm, bounds:b, W:1600, H:1200, layers:[{url:s.url, maxNative:s.maxz || 19, mk: s.jl1 ? null : 'wb' + s.release}], draw:(ctx, P, z, W, H) => {
         drawVec(true)(ctx, P); S.snap.furniture(ctx, P, z, W, H, s.jl1 ? '吉林一号' : M.ATTR_WB);
         ctx.font = 'bold 22px "Times New Roman", Times, serif'; ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillRect(W - 300, 14, 286, 34); ctx.fillStyle = '#111'; ctx.fillText(`${s.src} ${s.date}`, W - 24, 38); }})
       .then(im => ({name:`map2_${String(/^\d{4}/.test(String(s.date || '')) ? s.date : 'pre2014').replace(/[^0-9A-Za-z-]/g, '')}.jpg`, title:`地图二　历史影像 ${s.src} ${s.date}`, canvas:im.canvas, jpg:true})));
   }
   if (warm){ await Promise.allSettled(jobs); return []; }
   for (const r2 of await Promise.allSettled(jobs)){ if (r2.status === 'fulfilled') out.push(r2.value); else console.error(r2.reason); }
+  out.miss = S.snap.miss();
   return out;
 }
 
@@ -126,7 +131,9 @@ P5.reportHtml = async (r, d, figs, opts={}) => {
   const P = S.data.proj(r.URU_ID);
   const ph = {};
   const FD = r.findings || [];
-  if (!opts.noPhotos) for (const p of [...r.grid_visits.flatMap(v => v.photos), ...FD.flatMap(f => f.photos)]){ const b = await S.store.get('blobs', p.photo_id); if (b){ const sm = await S.store.get('blobs', p.photo_id + '_s'); ph[p.photo_id] = sm ? await blobToDataURL(sm) : await smallPhoto(b); } }
+  if (!opts.noPhotos) for (const p of [...r.grid_visits.flatMap(v => v.photos), ...FD.flatMap(f => f.photos)]){
+    if (opts.photo){ const b = await opts.photo(p); if (b) ph[p.photo_id] = await smallPhoto(b); continue; }
+    const b = await S.store.get('blobs', p.photo_id); if (b){ const sm = await S.store.get('blobs', p.photo_id + '_s'); ph[p.photo_id] = sm ? await blobToDataURL(sm) : await smallPhoto(b); } }
   const cards = {};
   for (const v of r.grid_visits) cards[v.Cell_UniqueID] = await S.data.card(d, v.Cell_UniqueID);
   const k = (a, b) => `<tr><th>${esc(a)}</th><td>${b == null || b === '' ? '—' : b}</td></tr>`;
@@ -167,7 +174,7 @@ section.g{page-break-inside:auto;border-top:1px solid #DEDCD5;padding-top:6px}fi
 <div class="meta">${r.entry_mode === '补录' ? '<b>补录</b>：线下调研后补录（不是现场记录），照片按原拍摄时间保存。<br>' : ''}${esc(r.district)} · ${esc(r.street)}　调研日期 <span class="lat">${esc(r.survey_date)}</span>　${esc(r.time_of_day)}　调研人：${esc((r.surveyors || []).join('、') || '—')}　天气：${esc(r.weather || '—')}<br>
 记录编号 <span class="lat">${esc(r.session_id)}</span>　设备 ${esc(r.device)}　更新 <span class="lat">${esc(r.updated_at)}</span>　导出 <span class="lat">${esc(r.exported_at)}</span></div>
 <h2>一、项目属性</h2>${stripCard(S.p1.cardHtml(d, {noToggle:true}))}
-<h2>二、地图一与调研路线</h2><p>实际路线 <span class="lat">${r.route.order.length}</span> 个停靠点，全长 <span class="lat">${fmt(r.route.length_m)}</span> m（网格质心连线）；计划路线 <span class="lat">${r.route.planned_order.length}</span> 个网格。</p>
+<h2>二、地图一与调研路线</h2>${figs.miss ? `<p class="meta">有 <span class="lat">${figs.miss}</span> 块底图未能下载（网络连不上地图服务），图中对应位置留白。${opts.mapsBy ? esc(opts.mapsBy) : ''}</p>` : opts.mapsBy ? `<p class="meta">${esc(opts.mapsBy)}</p>` : ''}<p>实际路线 <span class="lat">${r.route.order.length}</span> 个停靠点，全长 <span class="lat">${fmt(r.route.length_m)}</span> m（网格质心连线）；计划路线 <span class="lat">${r.route.planned_order.length}</span> 个网格。</p>
 ${figHtml.filter((_, i) => figs[i].name.startsWith('map1')).join('')}
 <h2>三、地图二　历史影像</h2>${figHtml.filter((_, i) => figs[i].name.startsWith('map2')).join('') || '<p>未选择影像时点。</p>'}
 <h2>四、逐网格记录（${r.grid_visits.length} 个）</h2>${r.grid_visits.slice().sort((a, b) => (a.visit_order || 999) - (b.visit_order || 999)).map(grid).join('')}
@@ -192,7 +199,7 @@ P5.warm = (delay=1500) => {
   clearTimeout(warmT);
   warmT = setTimeout(async () => {
     const s = S.cur.session, d = S.maps.D;
-    if (!s || !d || !S.hasContent(s) || !navigator.onLine || warming) return;
+    if (!S.isDesk() || !s || !d || !S.hasContent(s) || !navigator.onLine || warming) return;
     warming = true;
     try { S.route.sync(); await figures(P5.record(s), d, defaultStops(), true); } catch(e){ console.warn(e); } finally { warming = false; }
   }, delay);
@@ -221,18 +228,24 @@ P5.exportPackage = async (opts={withAudio:true, stops:[]}) => {
       }
     }
     for (const f of r.findings) for (const p of f.photos){ const b = await S.store.get('blobs', p.photo_id); if (b) top.file('photos/' + p.file, b, {compression:'STORE'}); else missing++; }
-    r.package = {name, with_audio:!!opts.withAudio, app:'深圳实地调研数据库 网页应用', created_at:s.exported_at};
+    const stAll = S.maps.stops ? S.maps.stops() : [];
+    r.package = {name, with_audio:!!opts.withAudio, app:'深圳实地调研数据库 网页应用', created_at:s.exported_at, maps_pending:!S.isDesk(),
+      stops:(opts.stops || []).map(i => stAll[i]).filter(Boolean).map(x => ({src:x.src, date:x.date, jl1:!!x.jl1}))};
     top.file('record.json', JSON.stringify(r, null, 1));
     const T = P5.tables(r); Object.entries(T).forEach(([k, v]) => top.file(k, v));
     const G = P5.geojson(r, d);
     top.file('route.geojson', JSON.stringify(G.route)); top.file('visited_grids.geojson', JSON.stringify(G.vis));
-    S.busy(true, '正在生成地图截图…');
-    const figs = await figures(r, d, opts.stops || []);
+    /* 手机：不画地图截图、不生成报告，只装记录、照片、录音和表格；地图与报告在 Mac 录入时补上 */
+    const lite = !S.isDesk();
+    if (!lite) S.busy(true, '正在生成地图截图…');
+    const figs = lite ? [] : await figures(r, d, opts.stops || []);
     for (const f of figs) top.file('figures/' + f.name, await (f.jpg ? S.snap.toBlob(f.canvas, 'image/jpeg', 0.88) : S.snap.toBlob(f.canvas)));
-    S.busy(true, '正在生成报告…');
-    const html = await P5.reportHtml(r, d, figs, {title:name});
-    top.file('report.html', html);
-    top.file('README.txt', `${name}\r\n\r\nrecord.json 可在网页应用“导出 → 导入调研包”中重新导入继续编辑。\r\nreport.pdf：在应用内“打印为 PDF”生成，或由 Mac 端 脚本/汇总调研包.py 用 Chrome 从 report.html 批量生成（内容一致）。\r\n正式路线图（600 dpi PNG＋SVG/PDF）由 脚本/路线图.py 生成。\r\n${opts.withAudio ? '本包含录音：只存 Mac 本地或“我的 iPhone”，不要放进 iCloud 云盘或 Google Drive。' : '本包不含录音。'}\r\n`);
+    if (!lite){
+      S.busy(true, '正在生成报告…');
+      const html = await P5.reportHtml(r, d, figs, {title:name});
+      top.file('report.html', html);
+    }
+    top.file('README.txt', `${name}\r\n\r\n${lite ? '本包由手机导出，不含地图截图和报告：在 Mac 网页“调研总览 → 录入调研包”录入时自动补上 figures/ 和 report.html。\r\n' : ''}record.json 可在网页应用“导出 → 导入调研包”中重新导入继续编辑。\r\nreport.pdf：在应用内“打印为 PDF”生成，或由 Mac 端 脚本/汇总调研包.py 用 Chrome 从 report.html 批量生成（内容一致）。\r\n正式路线图（600 dpi PNG＋SVG/PDF）由 脚本/路线图.py 生成。\r\n${opts.withAudio ? '本包含录音：只存 Mac 本地或“我的 iPhone”，不要放进 iCloud 云盘或 Google Drive。' : '本包不含录音。'}\r\n`);
     S.busy(true, '正在压缩…');
     const blob = await zip.generateAsync({type:'blob', compression:'DEFLATE', compressionOptions:{level:5}}, m => S.busy(true, `正在压缩… ${Math.round(m.percent)}%`));
     const res = await S.saveBlob(blob, name + '.zip', {dir:'调研包'});
@@ -246,6 +259,32 @@ P5.exportPackage = async (opts={withAudio:true, stops:[]}) => {
     render();
     return {name, bytes:blob.size, audio:audioN};
   } catch(e){ console.error(e); S.busy(false); S.toast('导出失败：' + e.message); }
+};
+/* Mac 录入手机调研包时补地图截图和报告（修改二十五）：只改 Mac 上的这份副本，原文件不动 */
+P5.needMaps = async z => !z.file(/(^|\/)report\.html$/).length && !!z.file(/(^|\/)record\.json$/).length;
+P5.completePkg = async (file, z, msg='') => {
+  z = z || await JSZip.loadAsync(file);
+  const rf = z.file(/(^|\/)record\.json$/).sort((a, b) => a.name.length - b.name.length)[0];
+  const root = rf.name.replace(/record\.json$/, ''), r = JSON.parse(await rf.async('string'));
+  const d = await S.data.build(+r.URU_ID), st = S.maps.stopsFor(d);
+  const want = (r.package && r.package.stops) || [];
+  let idx = want.map(w => st.findIndex(x => !x.gap && String(x.date) === String(w.date) && x.src === w.src)).filter(i => i >= 0);
+  if (!idx.length) idx = defaultStops(st);
+  S.busy(true, `${msg}正在生成地图截图…`);
+  const figs = await figures(r, d, idx, false, st);
+  for (const f of figs) z.file(root + 'figures/' + f.name, await (f.jpg ? S.snap.toBlob(f.canvas, 'image/jpeg', 0.88) : S.snap.toBlob(f.canvas)));
+  S.busy(true, `${msg}正在生成报告…`);
+  const by = `地图截图和报告由 Mac 在录入时生成（${S.isoLocal().slice(0, 16).replace('T', ' ')}）。`;
+  const html = await P5.reportHtml(r, d, figs, {title:(r.package && r.package.name) || '', mapsBy:by, photo: p => { const f = z.file(root + 'photos/' + p.file); return f ? f.async('blob') : null; }});
+  z.file(root + 'report.html', html, {compression:'DEFLATE'});
+  r.package = Object.assign({}, r.package, {maps_pending:false, maps_done_at:S.isoLocal(), maps_missing_tiles:figs.miss || 0});
+  z.file(rf.name, JSON.stringify(r, null, 1));
+  const rd = z.file(root + 'README.txt');
+  if (rd) z.file(root + 'README.txt', (await rd.async('string')).replace(/^本包由手机导出.*\r?\n/m, '本包由手机导出；地图截图 figures/ 和 report.html 已由 Mac 在录入时补上。\r\n'));
+  S.busy(true, `${msg}正在打包…`);
+  /* 照片和录音原样存放，不再二次压缩（只有报告压缩） */
+  const blob = await z.generateAsync({type:'blob', compression:'STORE', compressionOptions:{level:5}});
+  return {blob, figs:figs.length, miss:figs.miss || 0};
 };
 P5.printReport = async (stops) => {
   const s = S.cur.session; if (!s) return;
@@ -353,8 +392,8 @@ P5.endProject = async () => {
   S.toast('已归档到“历史调研”。调研人、日期和区、街道已保留，请选择下一个项目。', {ms:5000});
   const sel = $('#selProj'); if (sel){ sel.focus(); }
 };
-function defaultStops(){
-  const st = S.maps.stops(), out = [];
+function defaultStops(st = S.maps.stops()){
+  const out = [];
   const ok = st.map((s, i) => [s, i]).filter(([s]) => !s.gap);
   const dt = s => /^\d{4}/.test(String(s.date || '')) ? String(s.date) : '';
   const y19 = ok.find(([s]) => dt(s).startsWith('2019')) || ok.find(([s]) => dt(s) >= '2019');

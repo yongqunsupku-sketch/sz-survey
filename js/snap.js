@@ -9,21 +9,43 @@ const TC = new Map();
 let act = 0; const wq = [];
 const slot = () => act < 8 ? (act++, Promise.resolve()) : new Promise(r => wq.push(r));
 const free = () => { const n = wq.shift(); if (n) n(); else act--; };
+/* 同一个地图服务第一次超时或连不上后，这一轮截图直接跳过它，不再一张张等满时间（国内连 Esri 常被拦） */
+const HB = new Set(), HF = new Map(); let miss = 0;
+/* 这一轮里该服务一张都没下载成功、且已有 3 张不同的瓦片连不上，才判定为连不上并跳过；能连上但偶尔超时的不跳过 */
+const OKH = new Set();
+const fail = (h, u) => { if (OKH.has(h)) return; const z = HF.get(h) || new Set(); z.add(u); HF.set(h, z); if (z.size >= 3) HB.add(h); };
+const host = u => { try { return new URL(u, location.href).host; } catch(e){ return ''; } };
 function getTile(url){
   if (TC.has(url)) return TC.get(url);
+  const h = host(url);
+  if (HB.has(h)) return Promise.resolve(null);
   const p = (async () => {
     await slot();
+    if (HB.has(h)){ free(); return null; }
     const ac = new AbortController(), t = setTimeout(() => ac.abort(), 10000);
-    try { const r = await fetch(url, {mode:'cors', signal:ac.signal}); if (!r.ok) return r.status === 504 ? null : false; return await r.blob(); }
-    catch(e){ return null; } finally { clearTimeout(t); free(); }
+    try { const r = await fetch(url, {mode:'cors', signal:ac.signal}); if (!r.ok){ if (r.status === 504){ if (r.statusText === 'offline') fail(h, url); return null; } return false; } OKH.add(h); return await r.blob(); }
+    catch(e){ fail(h, url); if (HB.has(h) && S.tm) S.tm.markBad(); return null; } finally { clearTimeout(t); free(); }
   })();
   /* 服务器明确没有的瓦片（false）记住不再请求；网络失败或超时（null）下次重试 */
   TC.set(url, p); p.then(b => { if (b === null) TC.delete(url); });
   if (TC.size > 1500) TC.delete(TC.keys().next().value);
   return p;
 }
-async function loadImg(url){
-  const b = await getTile(url); if (!b) return null;
+/* 先读 sz-tiles 镜像（有这块时），读不到再连原服务 */
+async function getTile2(url, mk, c){
+  const T = S.tm;
+  if (mk && T && T.has(mk, c)){
+    const k = 'm:' + mk + '/' + c.z + '/' + c.x + '/' + c.y;
+    if (!TC.has(k)){ const p = T.blob(mk, c).catch(() => null); TC.set(k, p); p.then(b => { if (!b) TC.delete(k); }); }
+    const b = await TC.get(k); if (b) return b;
+  }
+  return url ? getTile(url) : null;
+}
+SN.resetHosts = () => { HB.clear(); HF.clear(); OKH.clear(); miss = 0; };
+SN.miss = () => miss;
+SN.blocked = () => [...HB];
+async function loadImg(url, mk, c){
+  const b = await getTile2(url, mk, c); if (!b) return null;
   try { return await createImageBitmap(b); } catch(e){ return null; }
 }
 SN.clearTiles = () => TC.clear();
@@ -43,7 +65,7 @@ SN.render = async ({bounds, W=1600, H=1100, layers=[], draw, bg='#E9E8E4', fetch
     for (const ly of layers){
       const zt = Math.max(0, Math.min(ly.maxNative || 19, Math.round(zf))), ts = 256 * Math.pow(2, zf - zt);
       for (let x = Math.floor(origin.x / ts); x <= Math.floor((origin.x + W) / ts); x++) for (let y = Math.floor(origin.y / ts); y <= Math.floor((origin.y + H) / ts); y++)
-        all.push(getTile(ly.url.replace('{z}', zt).replace('{x}', x).replace('{y}', y)));
+        all.push(getTile2(ly.url.replace('{z}', zt).replace('{x}', x).replace('{y}', y), ly.mk, {z:zt, x, y}));
     }
     await Promise.all(all); return null;
   }
@@ -55,11 +77,23 @@ SN.render = async ({bounds, W=1600, H=1100, layers=[], draw, bg='#E9E8E4', fetch
     const jobs = [];
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++){
       const u = ly.url.replace('{z}', zt).replace('{x}', x).replace('{y}', y);
-      jobs.push(loadImg(u).then(im => ({im, x, y})));
+      jobs.push(loadImg(u, ly.mk, {z:zt, x, y}).then(async im => {
+        /* 缺这一块时，用镜像里低一到三级的瓦片放大补上 */
+        let par = null;
+        if (!im && ly.mk && S.tm && S.tm.on()) for (let dz = 1; dz <= 3 && !par; dz++){
+          const k = 2 ** dz, pc = {z:zt - dz, x:Math.floor(x / k), y:Math.floor(y / k)};
+          if (S.tm.has(ly.mk, pc)){ const b = await getTile2(null, ly.mk, pc).catch(() => null); if (b){ try { par = {im:await createImageBitmap(b), k, sx:(x % k) * 256 / k, sy:(y % k) * 256 / k}; } catch(e){} } }
+        }
+        if (!im && !par && !ly.optional && HB.has(host(u))) miss++;
+        return {im, par, x, y};
+      }));
     }
     const res = await Promise.all(jobs);
     ctx.globalAlpha = ly.opacity ?? 1;
-    for (const {im, x, y} of res) if (im) ctx.drawImage(im, x*ts - origin.x, y*ts - origin.y, ts + 0.5, ts + 0.5);
+    for (const {im, par, x, y} of res){
+      if (im) ctx.drawImage(im, x*ts - origin.x, y*ts - origin.y, ts + 0.5, ts + 0.5);
+      else if (par) ctx.drawImage(par.im, par.sx, par.sy, 256 / par.k, 256 / par.k, x*ts - origin.x, y*ts - origin.y, ts + 0.5, ts + 0.5);
+    }
     ctx.globalAlpha = 1;
   }
   const P = (lat, lng) => { const p = CRS.latLngToPoint(L.latLng(lat, lng), zf); return [p.x - origin.x, p.y - origin.y]; };

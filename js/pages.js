@@ -407,7 +407,7 @@ async function pkgDlg(){
       const r = JSON.parse(await rf.async('string'));
       if (!r.session_id || !Array.isArray(r.grid_visits)) throw new Error('不是调研记录');
       const vs = live(r.grid_visits);
-      Object.assign(it, {sid:r.session_id, pid:+r.URU_ID, date:r.survey_date || '', mode:r.entry_mode || '', g:vs.length, f:S.surv.nFd(r), p:vs.reduce((a, v) => a + live(v.photos).length, 0), i:vs.reduce((a, v) => a + live(v.interviews).length, 0),
+      Object.assign(it, {sid:r.session_id, pid:+r.URU_ID, date:r.survey_date || '', mode:r.entry_mode || '', g:vs.length, fd:S.surv.nFd(r), p:vs.reduce((a, v) => a + live(v.photos).length, 0), i:vs.reduce((a, v) => a + live(v.interviews).length, 0),
         upd:r.exported_at || (r.package && r.package.created_at) || r.updated_at || ''});
       const P = S.data.byPid.get(it.pid); it.name = P ? P.name : '';
       if (!P){ it.st = '不是本数据库的项目，不录入'; continue; }
@@ -416,7 +416,9 @@ async function pkgDlg(){
       else if (it.upd > (o.upd || '')){ it.st = '更新版本（按这版统计）'; it.tip = '已录入的旧版：' + o.file; it.save = true; }
       else if (it.upd === (o.upd || '')){ it.st = '已录入过'; it.tip = o.file; }
       else { it.st = '比已录入的版本旧，不录入'; it.tip = '已录入：' + o.file; }
-      if (it.save){ ex.set(it.sid, {sid:it.sid, upd:it.upd, file:f.name}); if (!it.g && !it.f) it.st += '；没有到访网格和调研发现，不算已调研'; }
+      if (it.save){ ex.set(it.sid, {sid:it.sid, upd:it.upd, file:f.name}); if (!it.g && !it.fd) it.st += '；没有到访网格和调研发现，不算已调研';
+        /* 手机导出的包不带地图和报告：录入时在 Mac 上补（修改二十五） */
+        if (await S.p5.needMaps(z)){ it.z = z; it.maps = true; it.st += '；录入时补地图和报告'; } }
     } catch(e){ console.warn(e); it.st = '不是调研包，跳过'; }
     finally { items.push(it); }
   }
@@ -432,10 +434,18 @@ async function pkgDlg(){
   const toHist = !!($('#pkHist') && $('#pkHist').checked);
   if (!ok || !n) return;
   S.busy(true, '正在录入…');
-  let done = 0; const bad = [], saved = [];
-  for (const x of items.filter(y => y.save)){
+  let done = 0, k = 0; const bad = [], saved = [], noMap = [], miss = [];
+  const todo = items.filter(y => y.save), nm = todo.filter(y => y.maps).length;
+  for (const x of todo){
     try {
-      const r = await fetch(`/api/upload?dir=${encodeURIComponent('调研包')}&name=${encodeURIComponent(x.f.name)}`, {method:'POST', body:x.f});
+      let body = x.f;
+      if (x.maps){
+        k++;
+        try { const c = await S.p5.completePkg(x.f, x.z, nm > 1 ? `第 ${k}/${nm} 个包：` : ''); body = c.blob; if (c.miss) miss.push(x.f.name); }
+        catch(e){ console.warn(e); noMap.push(x.f.name); body = x.f; }
+        S.busy(true, '正在录入…');
+      }
+      const r = await fetch(`/api/upload?dir=${encodeURIComponent('调研包')}&name=${encodeURIComponent(x.f.name)}`, {method:'POST', body});
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.ok) throw new Error(j.error || r.status);
       done++; saved.push(x);
@@ -443,7 +453,9 @@ async function pkgDlg(){
   }
   S.busy(false);
   if (toHist) for (const x of saved) await S.p5.importFile(x.f);
-  S.toast(`已录入 ${done} 个调研包到“调研包/”${bad.length ? `；${bad.length} 个失败：${bad.join('、')}` : ''}`, {ms:6000});
+  S.toast(`已录入 ${done} 个调研包到“调研包/”${nm ? `，其中 ${nm - noMap.length} 个已在 Mac 上补好地图和报告` : ''}${bad.length ? `；${bad.length} 个失败：${bad.join('、')}` : ''}`, {ms:6000});
+  if (noMap.length) S.toast(`${noMap.length} 个包没能生成地图和报告（已按原样录入）：${noMap.join('、')}`, {ms:8000});
+  else if (miss.length) S.toast(`有 ${miss.length} 个包的部分底图没下载到（地图服务连不上），图中留白，报告里已注明`, {ms:8000});
   if (curPage === 'sum') R.sum();
 }
 function sumCsv(SV, st){

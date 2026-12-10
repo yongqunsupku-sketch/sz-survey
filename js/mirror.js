@@ -8,6 +8,12 @@ const TM = S.tm = {idx:null, maxz:16, badAt:0};
 const MIME = {lgc:'image/png', ref:'image/png'};
 TM.on = () => !!(TM.idx && S.enc && S.enc.key);
 TM.has = (mk, c) => { if (!TM.on()) return false; const t = TM.idx.t[mk]; return !!(t && t[c.z + '/' + c.x + '/' + c.y] !== undefined); };
+TM.blob = async (mk, c) => {
+  const i = TM.idx.t[mk][c.z + '/' + c.x + '/' + c.y], h = TM.idx.h[i];
+  const r = await fetch(BASE + 't/' + h.slice(0, 2) + '/' + h + '.bin');
+  if (!r.ok) throw new Error('mirror ' + r.status);
+  return new Blob([await S.enc.decrypt(S.enc.key, await r.arrayBuffer())], {type: MIME[mk] || 'image/jpeg'});
+};
 TM.src = async (mk, c) => {
   const i = TM.idx.t[mk][c.z + '/' + c.x + '/' + c.y], h = TM.idx.h[i];
   const r = await fetch(BASE + 't/' + h.slice(0, 2) + '/' + h + '.bin');
