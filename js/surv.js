@@ -18,8 +18,9 @@ async function api(u){
   return j.list || [];
 }
 SV.collect = async () => {
-  const seen = new Set(), list = [];
-  const add = x => { if (!x.pid || !S.data.byPid.has(+x.pid)) return; x.pid = +x.pid; if (x.sid){ if (seen.has(x.sid)) return; seen.add(x.sid); } list.push(x); };
+  const seen = new Map(), list = [];
+  // 同一次调研浏览器里有记录时按浏览器记录显示；记下文件夹里是否也有这次的调研包（Mac端修改十八：删除提示用）
+  const add = x => { if (!x.pid || !S.data.byPid.has(+x.pid)) return; x.pid = +x.pid; if (x.sid){ const o = seen.get(x.sid); if (o){ if (x.src === 'pkg'){ o.hasPkg = true; o.pkgFile = x.file; } return; } seen.set(x.sid, x); } list.push(x); };
   try { (await S.store.all('sessions')).map(fromSession).filter(x => x.g >= 1).forEach(add); } catch(e){ console.warn(e); }
   SV.err = '';
   if (S.mac && S.mac.ok){

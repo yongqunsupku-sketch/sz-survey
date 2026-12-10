@@ -298,7 +298,7 @@ R.sum = async () => {
       </tbody></table>
       <h3 class="sh">已调研清单 <span class="muted small">按日期，最近在前</span></h3>
       ${ses.length ? `<table class="stab list"><thead><tr><th>日期</th><th>区</th><th>项目</th><th>网格</th><th>来源</th><th></th></tr></thead><tbody>
-        ${ses.map(s => `<tr><td class="lat">${esc(s.date || '—')}</td><td>${esc(s.district)}</td><td><button class="lnk" data-sgo="${s.pid}">${esc(s.name)}</button> <span class="lat muted small">URU ${s.pid}</span>${s.mode === '补录' ? `<div class="muted small">照片 <span class="lat">${s.p || 0}</span> · 访谈 <span class="lat">${s.i || 0}</span></div>` : s.src === 'man' ? '<div class="muted small">只登记</div>' : ''}${s.note ? `<div class="muted small">${esc(s.note)}</div>` : ''}</td><td class="lat">${s.g ?? '—'}</td><td><span class="chip src-${s.mode === '补录' ? 'bl' : s.src}" title="${esc(s.mode === '补录' ? SRC[s.src] + (s.file ? '：' + s.file : '') : s.file || '')}">${srcName(s)}</span></td><td class="nowrap">${s.src === 'man' ? `<button class="btn sm pri" data-sbl="${esc(s.reg_id)}">补录材料</button><button class="btn sm" data-sdel="${esc(s.reg_id)}">删除</button>` : s.mode === '补录' && s.src === 'mac' ? `<button class="btn sm" data-sopen="${esc(s.sid)}">打开</button>` : ''}</td></tr>`).join('')}
+        ${ses.map(s => `<tr><td class="lat">${esc(s.date || '—')}</td><td>${esc(s.district)}</td><td><button class="lnk" data-sgo="${s.pid}">${esc(s.name)}</button> <span class="lat muted small">URU ${s.pid}</span>${s.mode === '补录' ? `<div class="muted small">照片 <span class="lat">${s.p || 0}</span> · 访谈 <span class="lat">${s.i || 0}</span></div>` : s.src === 'man' ? '<div class="muted small">只登记</div>' : ''}${s.note ? `<div class="muted small">${esc(s.note)}</div>` : ''}</td><td class="lat">${s.g ?? '—'}</td><td><span class="chip src-${s.mode === '补录' ? 'bl' : s.src}" title="${esc(s.mode === '补录' ? SRC[s.src] + (s.file ? '：' + s.file : '') : s.file || '')}">${srcName(s)}</span></td><td class="nowrap">${s.src === 'man' ? `<button class="btn sm pri" data-sbl="${esc(s.reg_id)}">补录材料</button><button class="btn sm" data-sdel="${esc(s.reg_id)}">删除</button>` : s.src === 'mac' ? `${s.mode === '补录' ? `<button class="btn sm" data-sopen="${esc(s.sid)}">打开</button>` : ''}<button class="btn sm" data-sdelm="${esc(s.sid)}">删除</button>` : ''}</td></tr>`).join('')}
       </tbody></table>` : '<p class="muted">还没有调研过的项目。到访至少 1 个网格、或者手工登记后，这里会列出来。</p>'}
     </div></div>`;
   // 地图：深圳 10 区边界（由 100 米网格合成）＋ 项目点
@@ -330,6 +330,18 @@ R.sum = async () => {
     if (!await S.confirm2('删除这条手工登记？（只删登记，不影响其他调研记录）', '删除登记')) return;
     try { await S.surv.saveManual({delete:b.dataset.sdel}); S.toast('已删除'); } catch(e){ S.toast('删除失败：' + e.message); }
     R.sum();
+  });
+  // Mac端修改十八：浏览器里的调研记录（Mac 记录 / 补录）在总览里直接删除
+  $$('[data-sdelm]').forEach(b => b.onclick = async () => {
+    const x = ses.find(y => y.src === 'mac' && y.sid === b.dataset.sdelm); if (!x) return;
+    const s = await S.store.get('sessions', x.sid); if (!s) return R.sum();
+    const tail = x.hasPkg ? `“调研包”文件夹里还有这次调研的 ${x.pkgFile}，删除后总览改按调研包显示；要彻底去掉，再把这个 zip 移出文件夹。`
+      : s.exported_at ? '“调研包”文件夹里没有这次调研的 zip，删除后总览不再显示。' : '这次调研还没有导出过，删除后就没有备份了。';
+    if (!await S.confirm2(`删除 ${x.name}（${x.date || '—'}）在本浏览器里的调研记录、照片和录音？${tail}${x.reg ? '对应的手工登记会恢复为“只登记”。' : ''}此操作不能撤销。`, '永久删除')) return;
+    for (const v of s.grid_visits || []){ for (const ph of v.photos || []) if (ph.photo_id) await S.store.del('blobs', ph.photo_id); for (const iv of v.interviews || []) for (const a of iv.audio || []) if (a.audio_id) await S.store.del('blobs', a.audio_id); }
+    await S.store.del('sessions', s.session_id);
+    if (S.cur.session && S.cur.session.session_id === s.session_id){ S.cur.session = null; await S.store.del('kv', 'active'); S.emit('session-cleared'); }
+    S.toast('已删除'); R.sum();
   });
   $$('[data-sbl]').forEach(b => b.onclick = async () => { const m = ses.find(x => x.src === 'man' && x.reg_id === b.dataset.sbl); if (!m) return; PG.close();
     await S.p3.startBulu({pid:m.pid, date:m.date, surveyors:(m.surveyors || []).join('、'), grids:m.grids || [], reg_id:m.reg_id, note:m.note}); });
@@ -456,6 +468,13 @@ PG.init = () => {
   S.on('history', () => { if (curPage === 'hist') R.hist(); });
   S.on('schedule', () => { if (curPage === 'plan') R.plan(); });
   S.on('history', () => S.surv.refresh());
+  // Mac端修改十八：切回网页时，调研包文件夹或记录有变化就自动重画总览
+  const sig = () => (S.surv.list || []).map(x => [x.sid, x.src, x.file, x.g, x.p, x.i, x.reg, x.hasPkg].join(':')).join('|');
+  window.addEventListener('focus', async () => {
+    if (curPage !== 'sum' || !S.isDesk() || !S.surv.ready) return;
+    const a = sig(); await S.surv.refresh();
+    if (curPage === 'sum' && sig() !== a){ await R.sum(); S.toast('调研数据有变化，总览已更新'); }
+  });
   S.surv.refresh();
 };
 })(window.S);
