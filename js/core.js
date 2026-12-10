@@ -119,11 +119,11 @@ function newSession(pid){
     survey_date: st.date || today(), surveyors: splitNames(st.surveyors), weather: st.weather || '', time_of_day: st.tod || '白天',
     device: device(), data_versions: S.data.versions(),
     grid_visits:[], route:{planned_order:[], order:[], length_m:0, manual:false}, summary:'',
-    created_at:now, updated_at:now, exported_at:'', status:'active', exports:[], seq:{photo:{}, interview:0, audio:{}},
+    created_at:now, updated_at:now, exported_at:'', status:'active', exports:[], seq:{photo:{}, interview:0, audio:{}, finding:0},
   };
 }
 const splitNames = s => String(s || '').split(/[、,，;；\s]+/).map(x => x.trim()).filter(Boolean);
-const hasContent = s => s && (s.grid_visits.some(v => !v.deleted) || s.summary);
+const hasContent = s => s && (s.grid_visits.some(v => !v.deleted) || s.summary || (s.findings || []).some(f => !f.deleted && (f.text || f.photos.some(p => !p.deleted))));
 
 /* ---------- 本地文件下载与分享 ---------- */
 async function saveBlob(blob, name, opts={}){

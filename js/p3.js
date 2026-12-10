@@ -253,9 +253,58 @@ async function cardHtml(v){
     </div>` : ''}</article>`;
 }
 
+/* ---------- 调研发现（修改二十一，iPhone端与Mac端）：本项目总的或有亮点的发现，不属于某个网格；固定在网格列表下方，可添加多条 ---------- */
+const liveF = s => ((s && s.findings) || []).filter(f => !f.deleted);
+function findingsHtml(s){
+  const L = liveF(s), list = L.length ? L : [null];
+  return `<section class="fdbox" id="fdbox"><div class="fdh"><b>调研发现</b></div>
+    ${list.map((f, i) => findingHtml(f, i, L.length)).join('')}
+    <button class="btn" data-act="fdadd">＋ 添加调研发现</button></section>`;
+}
+function findingHtml(f, i, n){
+  const F = f ? f.finding_id : '', ph = f ? f.photos.filter(p => !p.deleted) : [];
+  const camera = S.isDesk() ? `<label class="btn sm">添加照片<input type="file" accept="image/*,.heic,.heif" multiple data-fdphoto="${F}" hidden></label>`
+    : `<label class="btn sm">＋ 拍照<input type="file" accept="image/*" capture="environment" data-fdphoto="${F}" hidden></label><label class="btn sm">从相册选择<input type="file" accept="image/*" multiple data-fdphoto="${F}" hidden></label>`;
+  return `<div class="fd1" data-fd="${F}"><div class="fdt"><b>发现 <span class="lat">${i + 1}</span></b>${f && (n > 1 || f.text || ph.length) ? `<button class="btn sm danger" data-act="fddel" data-fd="${F}">删除</button>` : ''}</div>
+    <textarea rows="4" data-fdtext="${F}" placeholder="写下这个项目总的发现、亮点，或不属于某个网格的重要想法和思路">${esc(f ? f.text : '')}</textarea>
+    ${ph.length ? `<div class="fdphs">${ph.map(p => `<div class="fdp"><img data-blob="${p.photo_id}" alt=""><button class="fdx" data-act="fdphdel" data-fd="${F}" data-val="${p.photo_id}" aria-label="删除照片">×</button></div>`).join('')}</div>` : ''}
+    <div class="fdbar">${camera}<span class="muted small"><span class="lat">${ph.length}</span> 张</span></div></div>`;
+}
+async function newFinding(){
+  const s = await P3.ensureSession(); s.findings = s.findings || []; s.seq.finding = (s.seq.finding || s.findings.length) + 1;
+  const f = {finding_id:'F' + s.seq.finding, text:'', photos:[], created_at:S.isoLocal(), updated_at:S.isoLocal(), deleted:false};
+  if (BL()) f.entry_mode = '补录';
+  s.findings.push(f); S.touch(); return f;
+}
+const findF = F => liveF(S.cur.session).find(f => f.finding_id === F);
+// 空白占位框：打字、加照片同时触发时只新建一条发现
+let fdNewP = null;
+function phFinding(){ if (!fdNewP) fdNewP = newFinding().finally(() => setTimeout(() => { fdNewP = null; }, 0)); return fdNewP; }
+function fdTag(box, f){ if (!box) return; box.dataset.fd = f.finding_id; $$('[data-fdtext]', box).forEach(x => x.dataset.fdtext = f.finding_id); $$('[data-fdphoto]', box).forEach(x => x.dataset.fdphoto = f.finding_id); }
+async function fdPhotos(f, files){
+  const s = S.cur.session, bl = BL();
+  S.busy(true, '正在处理照片…');
+  const items = bl || S.isDesk() ? await readAll(files) : files.map(file => ({file}));
+  const gps = bl || S.isDesk() ? null : await S.getPos(8000);
+  for (const it of items){
+    try {
+      const blob = await compress(it.file, 2000, 0.85);
+      s.seq.photo[f.finding_id] = (s.seq.photo[f.finding_id] || 0) + 1;
+      const n = s.seq.photo[f.finding_id], pid = S.sid('P');
+      await S.store.put('blobs', pid, blob);
+      const fromCam = !it.taken && Date.now() - (it.file.lastModified || 0) < 120000;
+      const taken = it.taken || (fromCam || !it.file.lastModified ? S.isoLocal() : S.isoLocal(new Date(it.file.lastModified)));
+      const g = it.gps ? {lat:it.gps.lat, lon:it.gps.lon, accuracy_m:null, source:'exif'} : fromCam ? gps : null;
+      f.photos.push({photo_id:pid, file:`${S.ymd(s.survey_date)}_${s.URU_ID}_${f.finding_id}_${S.pad(n)}.jpg`, taken_at:taken, gps:g, caption:'', tags:[], size:blob.size, deleted:false, original_name: it.file.name || ''});
+    } catch(e){ console.error(e); S.toast(S.exif.isHeic(it.file) ? '有 HEIC 照片读不了，请先在“照片”App 里导出为 JPEG' : '有一张照片无法读取'); }
+  }
+  f.updated_at = S.isoLocal(); S.touch(); S.busy(false); render();
+}
+P3.liveFindings = liveF;
+
 /* ---------- 渲染 ---------- */
 let renderSeq = 0;
-async function render(){
+async function render(opt={}){
   const el = $('#vGrid'); if (!el || !S.maps.D) return;
   const my = ++renderSeq;
   const s = S.cur.session && S.cur.session.URU_ID === S.cur.pid ? S.cur.session : null;
@@ -265,15 +314,17 @@ async function render(){
   for (const v of L0) cards.push(await cardHtml(v));
   if (my !== renderSeq) return;
   const y = el.scrollTop;
-  el.innerHTML = `<div class="pad">
-    <h2 class="vt">第三部分　网格调研记录</h2>
+  const main = `<h2 class="vt">第三部分　网格调研记录</h2>
     ${BL() ? buluBanner(s) : ''}
     <div class="addg"><select id="gsel" aria-label="选择调研网格">${selectHtml()}</select><button class="btn pri" id="gadd">添加</button></div>
     <div class="gopt"><label class="chk"><input type="checkbox" id="gshowD"${showD ? ' checked' : ''}> 显示 D 级</label>
     <span class="muted small">也可以在地图上点网格，选“设为调研网格”。</span></div>
     ${!s && planN ? `<div class="note">本项目有 ${planN} 个筛查计划网格。<button class="btn sm pri" id="gstart">开始本项目调研（载入计划网格）</button></div>` : ''}
     ${!s && !planN ? `<p class="muted">还没有调研网格。添加第一个网格后自动开始本项目的调研记录。</p>` : ''}
-    <div class="gcards">${cards.join('')}</div></div>`;
+    <div class="gcards">${cards.join('')}</div>`;
+  // 正在调研发现框里输入时（第一次输入会新建调研记录），只更新网格部分，不重画发现框，避免输入框被替换
+  if (opt.keepFd && $('#p3main', el) && $('#fdbox', el)) $('#p3main', el).innerHTML = main;
+  else el.innerHTML = `<div class="pad"><div id="p3main">${main}</div>${findingsHtml(s)}</div>`;
   el.scrollTop = y;
   $('#gshowD').onchange = e => { showD = e.target.checked; render(); };
   $('#gadd').onclick = () => { const id = +$('#gsel').value; if (id) P3.add(id); };
@@ -439,8 +490,14 @@ async function endBulu(){
 
 function bind(){
   const el = $('#vGrid');
-  el.addEventListener('input', e => {
-    const t = e.target, id = +t.dataset.cell; if (!id) return;
+  el.addEventListener('input', async e => {
+    const t = e.target;
+    if (t.dataset.fdtext !== undefined){
+      let f = t.dataset.fdtext ? findF(t.dataset.fdtext) : null;
+      if (!f){ f = await phFinding(); fdTag(t.closest('.fd1'), f); }
+      f.text = t.value; f.updated_at = S.isoLocal(); S.touch(); return;
+    }
+    const id = +t.dataset.cell; if (!id) return;
     const v = findVisit(id); if (!v) return;
     if (t.dataset.bind){ setPath(v, t.dataset.bind, t.dataset.num ? (t.value === '' ? null : +t.value) : t.value); S.touch(); }
     else if (t.dataset.photof){ const p = v.photos.find(x => x.photo_id === t.dataset.photof); if (p){ p[t.dataset.k] = t.value; S.touch(); } }
@@ -450,6 +507,7 @@ function bind(){
     const t = e.target, id = +t.dataset.cell;
     if (t.id && t.id.startsWith('ivType_')){ const o = $('#ivOther_' + t.id.slice(7)); o.hidden = t.value !== '其他'; }
     if (t.id && t.id.startsWith('ivConsent_')){ const b = el.querySelector(`[data-act="ivcreate"][data-cell="${t.id.slice(10)}"]`); if (b) b.disabled = !t.checked; }
+    if (t.dataset.fdphoto !== undefined && t.files.length){ const fs = [...t.files]; t.value = ''; let f = t.dataset.fdphoto && findF(t.dataset.fdphoto); if (!f){ f = await phFinding(); fdTag(t.closest('.fd1'), f); } await fdPhotos(f, fs); return; }
     if (t.id === 'bBulk' && t.files.length){ const fs = [...t.files]; t.value = ''; await bulkImport(fs); return; }
     if (t.id === 'dictate'){ const ok = S.rec.dictate(t.checked, (fin, tmp) => { const d = $('#draft'); if (d) d.innerHTML = esc(fin) + (tmp ? `<span class="muted">${esc(tmp)}</span>` : ''); }); if (t.checked && ok === false){ t.checked = false; S.toast('实时听写不可用（需联网，且浏览器支持）'); } }
     if (!id) return;
@@ -474,6 +532,13 @@ function bind(){
       S.touch(); render(); return;
     }
     switch (act){
+      case 'fdadd': { await newFinding(); render(); setTimeout(() => { const ts = $$('#fdbox textarea'); const x = ts[ts.length - 1]; if (x){ x.focus(); x.scrollIntoView({block:'center'}); } }, 50); return; }
+      case 'fddel': { const f = findF(t.dataset.fd); if (!f) return;
+        const k = liveF(S.cur.session).indexOf(f) + 1, nP = f.photos.filter(p => !p.deleted).length;
+        if (!await S.confirm2(`删除发现 ${k}？${nP ? `其中的文字和 ${nP} 张照片会一起删除。` : '其中的文字会一起删除。'}`)) return;
+        f.deleted = true; f.deleted_at = S.isoLocal(); S.touch(); render();
+        S.toast(`已删除发现 ${k}`, {action:'撤销', ms:10000, onAction: () => { f.deleted = false; delete f.deleted_at; S.touch(); render(); }}); return; }
+      case 'fdphdel': { const f = findF(t.dataset.fd); if (f && await S.confirm2('删除这张照片？')){ const p = f.photos.find(x => x.photo_id === t.dataset.val); p.deleted = true; f.updated_at = S.isoLocal(); S.touch(); render(); } return; }
       case 'toggle': openCell = openCell === id ? null : id; render(); break;
       case 'focus': S.maps.focusCell(id); if (!S.isDesk()) S.app.show('map'); break;
       case 'delgrid': remove(id); break;
@@ -518,7 +583,7 @@ function bind(){
 P3.init = () => {
   bind();
   S.on('project', () => { openCell = null; render(); });
-  S.on('session-loaded', () => render());
+  S.on('session-loaded', () => { const a = document.activeElement; render({keepFd: !!(a && a.closest && a.closest('#fdbox'))}); });
   S.on('session-cleared', () => document.body.classList.toggle('bulu', BL()));
   S.on('plan', () => { if (!S.cur.session) render(); });
   document.addEventListener('click', e => {

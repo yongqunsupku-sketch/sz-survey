@@ -14,6 +14,7 @@ P5.record = s => {
     v.interviews = v.interviews.filter(i => !i.deleted).map(i => { i.audio = i.audio.filter(a => !a.deleted); return i; });
     return v;
   });
+  r.findings = (r.findings || []).filter(f => !f.deleted).map(f => { f.photos = (f.photos || []).filter(p => !p.deleted); return f; });
   return r;
 };
 function csv(rows, cols){
@@ -22,7 +23,7 @@ function csv(rows, cols){
 }
 P5.tables = r => {
   const base = {session_id:r.session_id, URU_ID:r.URU_ID};
-  const grids = [], photos = [], ivs = [], trs = [];
+  const grids = [], photos = [], ivs = [], trs = [], fds = [];
   for (const v of r.grid_visits){
     const c = v.checklist, g = v.gps || {};
     grids.push(Object.assign({}, base, {Cell_UniqueID:v.Cell_UniqueID, grade:v.grade, visit_order:v.visit_order, plan_status:v.plan.status, planned_order:v.plan.planned_order, plan_note:v.plan.note,
@@ -30,7 +31,7 @@ P5.tables = r => {
       status:c.status, frontage_total:c.frontage_total, open:c.open, vacant:c.vacant, to_let:c.to_let, business_mix:c.business_mix, business_other:c.business_other,
       hoarding:c.hoarding, hoarding_note:c.hoarding_note, night_activity:c.night_activity, transport_note:c.transport_note, consistency:c.consistency, consistency_note:c.consistency_note,
       notes:v.notes, n_photos:v.photos.length, n_interviews:v.interviews.length, survey_date:r.survey_date, time_of_day:r.time_of_day}));
-    for (const p of v.photos){ const pg = p.gps || {}; photos.push(Object.assign({}, base, {Cell_UniqueID:v.Cell_UniqueID, photo_id:p.photo_id, file:'photos/' + p.file, taken_at:p.taken_at, lat:pg.lat, lon:pg.lon, accuracy_m:pg.accuracy_m, caption:p.caption, tags:p.tags})); }
+    for (const p of v.photos){ const pg = p.gps || {}; photos.push(Object.assign({}, base, {Cell_UniqueID:v.Cell_UniqueID, finding_id:'', photo_id:p.photo_id, file:'photos/' + p.file, taken_at:p.taken_at, lat:pg.lat, lon:pg.lon, accuracy_m:pg.accuracy_m, caption:p.caption, tags:p.tags})); }
     for (const iv of v.interviews){
       const b = Object.assign({}, base, {Cell_UniqueID:v.Cell_UniqueID, interview_id:iv.interview_id, respondent_type:iv.respondent_type, respondent_other:iv.respondent_other, consent:iv.consent ? 1 : 0, consent_audio:iv.consent_audio ? 1 : 0});
       iv.answers.forEach(a => ivs.push(Object.assign({}, b, {kind:'预设', question_id:a.question_id, question:a.question, answer:a.answer})));
@@ -40,11 +41,16 @@ P5.tables = r => {
         seg_index:k + 1, start_s:sg.start_s, end_s:sg.end_s, speaker:sg.speaker, text_raw:sg.text_raw, text:sg.text, question_id:sg.question_id, status:a.transcript.status})));
     }
   }
+  for (const f of r.findings || []){
+    fds.push(Object.assign({}, base, {finding_id:f.finding_id, text:f.text, n_photos:f.photos.length, photo_files:f.photos.map(p => 'photos/' + p.file), created_at:f.created_at, updated_at:f.updated_at, entry_mode:f.entry_mode || '', survey_date:r.survey_date}));
+    for (const p of f.photos){ const pg = p.gps || {}; photos.push(Object.assign({}, base, {Cell_UniqueID:'', finding_id:f.finding_id, photo_id:p.photo_id, file:'photos/' + p.file, taken_at:p.taken_at, lat:pg.lat, lon:pg.lon, accuracy_m:pg.accuracy_m, caption:p.caption, tags:p.tags})); }
+  }
   return {
     'grids.csv': csv(grids, ['session_id','URU_ID','Cell_UniqueID','grade','visit_order','plan_status','planned_order','plan_note','arrived_at','lat','lon','accuracy_m','inside_grid','status','frontage_total','open','vacant','to_let','business_mix','business_other','hoarding','hoarding_note','night_activity','transport_note','consistency','consistency_note','notes','n_photos','n_interviews','survey_date','time_of_day']),
-    'photos.csv': csv(photos, ['session_id','URU_ID','Cell_UniqueID','photo_id','file','taken_at','lat','lon','accuracy_m','caption','tags']),
+    'photos.csv': csv(photos, ['session_id','URU_ID','Cell_UniqueID','finding_id','photo_id','file','taken_at','lat','lon','accuracy_m','caption','tags']),
     'interviews.csv': csv(ivs, ['session_id','URU_ID','Cell_UniqueID','interview_id','respondent_type','respondent_other','consent','consent_audio','kind','question_id','question','answer']),
     'transcripts.csv': csv(trs, ['session_id','URU_ID','Cell_UniqueID','interview_id','audio_id','file','seg_index','start_s','end_s','speaker','text_raw','text','question_id','status']),
+    'findings.csv': csv(fds, ['session_id','URU_ID','finding_id','text','n_photos','photo_files','created_at','updated_at','entry_mode','survey_date']),
   };
 };
 P5.geojson = (r, d) => {
@@ -120,7 +126,8 @@ async function smallPhoto(b){
 P5.reportHtml = async (r, d, figs, opts={}) => {
   const P = S.data.proj(r.URU_ID);
   const ph = {};
-  if (!opts.noPhotos) for (const v of r.grid_visits) for (const p of v.photos){ const b = await S.store.get('blobs', p.photo_id); if (b) ph[p.photo_id] = await smallPhoto(b); }
+  const FD = r.findings || [];
+  if (!opts.noPhotos) for (const p of [...r.grid_visits.flatMap(v => v.photos), ...FD.flatMap(f => f.photos)]){ const b = await S.store.get('blobs', p.photo_id); if (b) ph[p.photo_id] = await smallPhoto(b); }
   const cards = {};
   for (const v of r.grid_visits) cards[v.Cell_UniqueID] = await S.data.card(d, v.Cell_UniqueID);
   const k = (a, b) => `<tr><th>${esc(a)}</th><td>${b == null || b === '' ? '—' : b}</td></tr>`;
@@ -165,7 +172,9 @@ section.g{page-break-inside:auto;border-top:1px solid #DEDCD5;padding-top:6px}fi
 ${figHtml.filter((_, i) => figs[i].name.startsWith('map1')).join('')}
 <h2>三、地图二　历史影像</h2>${figHtml.filter((_, i) => figs[i].name.startsWith('map2')).join('') || '<p>未选择影像时点。</p>'}
 <h2>四、逐网格记录（${r.grid_visits.length} 个）</h2>${r.grid_visits.slice().sort((a, b) => (a.visit_order || 999) - (b.visit_order || 999)).map(grid).join('')}
-<h2>五、调研总结</h2><p>${esc(r.summary || '—').replace(/\n/g, '<br>')}</p>
+<h2>五、调研发现（${FD.length} 条）</h2>${FD.length ? FD.map((f, i) => `<section class="g"><h3>发现 <span class="lat">${i + 1}</span></h3><p>${esc(f.text || '—').replace(/\n/g, '<br>')}</p>
+  ${f.photos.length ? `<div class="phs">${f.photos.map(p => `<figure>${ph[p.photo_id] ? `<img src="${ph[p.photo_id]}" alt="">` : ''}<figcaption><span class="lat">${esc(p.file)}</span></figcaption></figure>`).join('')}</div>` : ''}</section>`).join('') : '<p>—</p>'}
+<h2>六、调研总结</h2><p>${esc(r.summary || '—').replace(/\n/g, '<br>')}</p>
 <p class="meta">数据版本：${esc(Object.entries(r.data_versions || {}).map(([a, b]) => a + '=' + b).join('；'))}</p>
 </body></html>`;
 };
@@ -201,6 +210,7 @@ P5.exportPackage = async (opts={withAudio:true, stops:[]}) => {
         }
       }
     }
+    for (const f of r.findings) for (const p of f.photos){ const b = await S.store.get('blobs', p.photo_id); if (b) top.file('photos/' + p.file, b); else missing++; }
     r.package = {name, with_audio:!!opts.withAudio, app:'深圳实地调研数据库 网页应用', created_at:s.exported_at};
     top.file('record.json', JSON.stringify(r, null, 1));
     const T = P5.tables(r); Object.entries(T).forEach(([k, v]) => top.file(k, v));
@@ -272,7 +282,7 @@ P5.importFile = async file => {
     S.busy(true, '正在导入照片和录音…');
     const s = rec;
     if (asCopy){ s.session_id = S.uuid(); s.project_name += ''; s.imported_copy_of = rec.session_id; }
-    s.seq = {photo:{}, interview:0, audio:{}}; s.exports = s.exports || []; s.status = 'archived';
+    s.seq = {photo:{}, interview:0, audio:{}, finding:0}; s.exports = s.exports || []; s.status = 'archived';
     s.route = Object.assign({planned_order:[], order:[], length_m:0, manual:false}, s.route || {});
     for (const v of s.grid_visits){
       v.deleted = !!v.deleted; v.photos = v.photos || []; v.interviews = v.interviews || []; v.notes = v.notes || '';
@@ -292,6 +302,16 @@ P5.importFile = async file => {
           const f = files['audio/' + a.file]; if (f) await S.store.put('blobs', a.audio_id, await f.async('blob').then(b => new Blob([b], {type:a.mime || 'audio/mp4'})));
           const mm = a.file.match(/_(\d+)\.[a-z0-9]+$/i); if (mm) s.seq.audio[iv.interview_id] = Math.max(s.seq.audio[iv.interview_id] || 0, +mm[1]);
         }
+      }
+    }
+    s.findings = Array.isArray(s.findings) ? s.findings : [];
+    for (const fd of s.findings){
+      fd.deleted = !!fd.deleted; fd.text = fd.text || ''; fd.photos = fd.photos || [];
+      const m = (fd.finding_id || '').match(/(\d+)/); if (m) s.seq.finding = Math.max(s.seq.finding, +m[1]);
+      for (const p of fd.photos){
+        p.deleted = !!p.deleted; p.tags = p.tags || []; if (!p.photo_id) p.photo_id = S.sid('P');
+        const f = files['photos/' + p.file]; if (f) await S.store.put('blobs', p.photo_id, await f.async('blob').then(b => new Blob([b], {type:'image/jpeg'})));
+        const mm = p.file.match(/_(\d+)\.jpg$/); if (mm) s.seq.photo[fd.finding_id] = Math.max(s.seq.photo[fd.finding_id] || 0, +mm[1]);
       }
     }
     await S.store.put('sessions', s.session_id, s);

@@ -560,3 +560,16 @@ body.lay-desk .dlgin.row1{width:min(600px,100%)}
 body.lay-desk .dlgin.row1 .dlgf{flex-wrap:nowrap}
 body.lay-desk .dlgin.row1 .dlgf .btn{flex:1 1 0;min-width:0}
 body.lay-desk .dlgin.row1 .dlgf .btn:first-child{flex:0 0 72px}
+/* 修改二十一：调研发现（固定在网格列表下方） */
+.fdbox{margin-top:14px;background:#FBFAF6;border:1px solid #D8D4C8;border-left:4px solid var(--ink);border-radius:var(--r);padding:10px 12px;display:flex;flex-direction:column;gap:10px}
+.fdh{display:flex;flex-direction:column;gap:2px}
+.fdh b{font-size:15px}
+.fd1{background:#fff;border:1px solid var(--line);border-radius:6px;padding:8px;display:flex;flex-direction:column;gap:6px}
+.fdt{display:flex;align-items:center;justify-content:space-between;min-height:30px}
+.fd1 textarea{width:100%;min-height:96px}
+.fdphs{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px}
+.fdp{position:relative;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.fdp img{width:100%;aspect-ratio:1/1;object-fit:cover;display:block;background:#E9E8E4}
+.fdx{position:absolute;top:3px;right:3px;width:24px;height:24px;border-radius:12px;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:15px;line-height:24px;padding:0;cursor:pointer}
+.fdbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-start}
+.fdbox > .btn{align-self:flex-start}

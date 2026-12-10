@@ -37,6 +37,7 @@ R.hist = async () => {
     const s = all.find(x => x.session_id === b.dataset.hdel);
     if (!await S.confirm2(`删除 ${s.project_name}（${s.survey_date}）这次调研的全部记录、照片和录音？${s.exported_at ? '' : '这次调研还没有导出过。'}此操作不能撤销。`, '永久删除')) return;
     for (const v of s.grid_visits){ for (const p of v.photos) await S.store.del('blobs', p.photo_id); for (const iv of v.interviews) for (const a of iv.audio) await S.store.del('blobs', a.audio_id); }
+    for (const f of s.findings || []) for (const p of f.photos || []) if (p.photo_id) await S.store.del('blobs', p.photo_id);
     await S.store.del('sessions', s.session_id);
     if (S.cur.session && S.cur.session.session_id === s.session_id){ S.cur.session = null; await S.store.del('kv', 'active'); S.emit('session-cleared'); }
     R.hist();
@@ -344,6 +345,7 @@ R.sum = async () => {
       : s.exported_at ? '“调研包”文件夹里没有这次调研的 zip，删除后总览不再显示。' : '这次调研还没有导出过，删除后就没有备份了。';
     if (!await S.confirm2(`删除 ${x.name}（${x.date || '—'}）在本浏览器里的调研记录、照片和录音？${tail}${x.reg ? '对应的手工登记会恢复为“只登记”。' : ''}此操作不能撤销。`, '永久删除')) return;
     for (const v of s.grid_visits || []){ for (const ph of v.photos || []) if (ph.photo_id) await S.store.del('blobs', ph.photo_id); for (const iv of v.interviews || []) for (const a of iv.audio || []) if (a.audio_id) await S.store.del('blobs', a.audio_id); }
+    for (const f of s.findings || []) for (const ph of f.photos || []) if (ph.photo_id) await S.store.del('blobs', ph.photo_id);
     await S.store.del('sessions', s.session_id);
     if (S.cur.session && S.cur.session.session_id === s.session_id){ S.cur.session = null; await S.store.del('kv', 'active'); S.emit('session-cleared'); }
     S.toast('已删除'); R.sum();
