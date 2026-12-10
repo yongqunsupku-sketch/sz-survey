@@ -46,10 +46,10 @@ function toast(msg, opts={}){
 }
 function busy(on, msg){ $('#busy').hidden = !on; if (msg) $('#busymsg').textContent = msg; }
 /* 对话框：buttons = [{label, value, cls}]，返回所选 value；Esc / 点背景 = null */
-function dialog({title, html, buttons=[{label:'确定', value:true, cls:'pri'}], wide=false}){
+function dialog({title, html, buttons=[{label:'确定', value:true, cls:'pri'}], wide=false, row1=false}){
   return new Promise(res => {
     const d = $('#dlg'), inn = $('#dlgIn');
-    inn.classList.toggle('wide', wide);
+    inn.classList.toggle('wide', wide); inn.classList.toggle('row1', row1);
     inn.innerHTML = `${title ? `<h3>${esc(title)}</h3>` : ''}<div class="dlgb">${html || ''}</div>
       <div class="dlgf">${buttons.map((b, i) => `<button class="btn ${b.cls || ''}" data-i="${i}">${esc(b.label)}</button>`).join('')}</div>`;
     d.hidden = false;

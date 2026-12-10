@@ -309,7 +309,7 @@ P5.endProject = async () => {
   await S.flush();
   if (!s.exported_at || s.exported_at < s.updated_at){
     const ch = await S.dialog({title:'本项目还没有导出最新版本', html:`<p>${s.exported_at ? `上次导出 <span class="lat">${esc(s.exported_at.slice(0, 16).replace('T', ' '))}</span>，之后又有改动。` : '这次调研还没有导出过调研包。'}</p><p>记录会保留在“历史调研”里，之后也可以重新打开导出。</p>`,
-      buttons:[{label:'取消', value:null}, {label:'不导出，直接结束', value:'skip'}, {label:'导出（不含录音）', value:'noaudio'}, {label:'导出（含录音）', value:'audio', cls:'pri'}]});
+      buttons:[{label:'取消', value:null}, {label:'不导出，直接结束', value:'skip'}, {label:'导出（不含录音）', value:'noaudio'}, {label:'导出（含录音）', value:'audio', cls:'pri'}], row1:true});
     if (!ch) return;
     if (ch !== 'skip'){ const ok = await P5.exportPackage({withAudio: ch === 'audio', stops:defaultStops()}); if (!ok) return; }
   }
