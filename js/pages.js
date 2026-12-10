@@ -154,8 +154,8 @@ R.set = async () => {
         <label>计划网格影像<select id="t_rel"><option value="latest"${T.planReleases === 'latest' ? ' selected' : ''}>最新一期</option><option value="study"${T.planReleases === 'study' ? ' selected' : ''}>研究期各期</option></select></label>
       </div></section>
     <section class="box"><h3>访谈题库</h3>
-      <p class="muted small">预设问题 Q1–Q8 可修改；“适用对象”留空表示所有受访者。</p>
-      <div id="qbq">${qb.questions.map((q, i) => `<div class="qbrow"><span class="lat">${esc(q.id)}</span><textarea data-qi="${i}" rows="2">${esc(q.text)}</textarea>
+      <p class="muted small">预设问题可修改或删除；“适用对象”留空表示所有受访者。删除问题不影响已有访谈里记下的回答。</p>
+      <div id="qbq">${qb.questions.map((q, i) => `<div class="qbrow"><span class="lat">${esc(q.id)}</span><textarea data-qi="${i}" rows="2">${esc(q.text)}</textarea><button class="btn sm danger" data-qdel="${i}">删除</button>
         <input data-qt="${i}" value="${esc((q.for_types || []).join('、'))}" placeholder="适用对象，如：商户经营者、店员"></div>`).join('')}</div>
       <div class="fld"><span class="fl">受访者类型（顿号分隔）</span><input id="qbtypes" value="${esc(qb.respondent_types.join('、'))}"></div>
       <div class="row"><button class="btn" id="qbAdd">添加问题</button><button class="btn" id="qbReset">恢复默认题库</button></div></section>
@@ -179,7 +179,12 @@ R.set = async () => {
     q.respondent_types = S.splitNames($('#qbtypes').value);
     st.qbank = q; S.saveSettings(); };
   $('#qbq').addEventListener('change', qsave); $('#qbtypes').addEventListener('change', qsave);
-  $('#qbAdd').onclick = () => { qsave(); const q = st.qbank; q.questions.push({id:'Q' + (q.questions.length + 1), text:'', for_types:[]}); S.saveSettings(); R.set(); };
+  /* 题库删除（iPhone端与Mac端）；新题编号取现有最大号＋1，删除中间的题后不会重号 */
+  $('#qbAdd').onclick = () => { qsave(); const q = st.qbank; const n = q.questions.reduce((m, x) => Math.max(m, +(/^Q(\d+)$/.exec(x.id) || [0, 0])[1]), 0); q.questions.push({id:'Q' + (n + 1), text:'', for_types:[]}); S.saveSettings(); R.set(); };
+  $$('[data-qdel]').forEach(b => b.onclick = async () => { qsave(); const q = st.qbank, i = +b.dataset.qdel, x = q.questions[i];
+    const t = x.text ? `“${x.text.length > 24 ? x.text.slice(0, 24) + '…' : x.text}”` : '（空白问题）';
+    if (!await S.confirm2(`将删除 ${x.id}：${t}${/[？?！!。]$/.test(x.text || '') && x.text.length <= 24 ? '' : '。'}已有访谈里记下的这题回答不受影响；要找回可点“恢复默认题库”（自己改过的问题会一并还原）。`, '删除问题')) return;
+    q.questions.splice(i, 1); S.saveSettings(); R.set(); S.toast(`已删除 ${x.id}`); });
   $('#qbReset').onclick = async () => { if (await S.confirm2('恢复默认题库？自己修改的问题会丢失。', '恢复默认')){ st.qbank = null; S.saveSettings(); R.set(); } };
   $('#rtGo').onclick = () => recTest();
 };

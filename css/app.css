@@ -192,8 +192,8 @@ audio{width:100%;max-width:420px;height:40px}
 .segs li{display:grid;grid-template-columns:auto auto 1fr auto;gap:6px;align-items:center;border-top:1px solid #F0EEE9;padding-top:6px}
 .segs li select{min-height:30px;font-size:12px;padding:2px 4px}
 .segs li textarea{grid-column:1 / -1}
-.qbrow{display:grid;grid-template-columns:36px 1fr;gap:4px 8px;align-items:start;margin-bottom:8px}
-.qbrow input{grid-column:2}
+.qbrow{display:grid;grid-template-columns:36px 1fr auto;gap:4px 8px;align-items:start;margin-bottom:8px}
+.qbrow input{grid-column:2 / 4}
 .rules .kv th{width:24%}
 
 /* 地图栏 */
