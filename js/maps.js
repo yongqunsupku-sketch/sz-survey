@@ -26,26 +26,38 @@ const FTile = L.TileLayer.extend({
     const el = document.createElement('div'); el.className = 'ftile';
     const img = document.createElement('img'); img.alt = ''; img.crossOrigin = 'anonymous'; img.setAttribute('role', 'presentation');
     el.appendChild(img);
-    const url = bust(this.getTileUrl(coords));
-    img.onload = () => { this.fire('tileok'); done(null, el); };
-    img.onerror = () => this._fallback(el, img, coords, 1, done);
-    img.src = url;
+    this._load(img, coords, bust(this.getTileUrl(coords)), () => { this.fire('tileok'); done(null, el); }, () => this._fallback(el, img, coords, 1, done));
     return el;
+  },
+  /* 先读 GitHub 加密镜像（有这块瓦片时），读不到再连 Esri；Esri 已知连不上时，17 级以上直接用低一级放大 */
+  _load(img, c, url, ok, bad){
+    const mk = this.options.mk, T = S.tm;
+    const esri = () => {
+      if (mk && T && T.on() && T.bad() && c.z > T.maxz) return bad();
+      img.onload = ok; img.onerror = () => { if (mk && T && navigator.onLine) T.markBad(); bad(); }; img.src = url;
+    };
+    if (mk && T && T.has(mk, c)){
+      T.src(mk, c).then(u => {
+        img.onload = () => { URL.revokeObjectURL(u); ok(); };
+        img.onerror = () => { URL.revokeObjectURL(u); esri(); };
+        img.src = u;
+      }, esri);
+    } else esri();
   },
   _fallback(el, img, coords, dz, done){
     const minZ = this.options.fbMin ?? 10;
     if (dz > 6 || coords.z - dz < minZ){ el.classList.add('nodata'); img.remove(); this._low(1); return done(null, el); }
     const k = 2 ** dz, pc = {x: Math.floor(coords.x / k), y: Math.floor(coords.y / k), z: coords.z - dz};
     const u = bust(L.Util.template(this._url, L.extend({r:'', s:this._getSubdomain(pc), x:pc.x, y:pc.y, z:pc.z}, this.options)));
-    const im2 = new Image(); im2.crossOrigin = 'anonymous';
-    im2.onload = () => {
+    const im2 = new Image(); im2.crossOrigin = 'anonymous'; im2.alt = ''; im2.setAttribute('role', 'presentation');
+    this._load(im2, pc, u, () => {
       const sz = this.getTileSize().x;
-      img.src = u; img.style.width = img.style.height = (sz * k) + 'px';
-      img.style.left = -((coords.x % k) * sz) + 'px'; img.style.top = -((coords.y % k) * sz) + 'px';
-      img.onload = img.onerror = null; el.classList.add('low'); this._low(1); this.fire('tileok'); done(null, el);
-    };
-    im2.onerror = () => this._fallback(el, img, coords, dz + 1, done);
-    im2.src = u;
+      im2.style.width = im2.style.height = (sz * k) + 'px';
+      im2.style.left = -((coords.x % k) * sz) + 'px'; im2.style.top = -((coords.y % k) * sz) + 'px';
+      im2.onload = im2.onerror = null;
+      if (img.parentNode === el) el.replaceChild(im2, img); else el.appendChild(im2);
+      el.classList.add('low'); this._low(1); this.fire('tileok'); done(null, el);
+    }, () => this._fallback(el, img, coords, dz + 1, done));
   },
   _low(n){ if (!this.options.badge) return; lowCount.set(this.options.badge, (lowCount.get(this.options.badge) || 0) + n); lowBadge(null, this.options.badge); },
   onAdd(map){
@@ -159,22 +171,22 @@ const SZ = [22.62, 114.12];
 M.init = () => {
   dt = L.map('dt', {center:SZ, zoom:12, zoomSnap:0.25, zoomDelta:0.5, maxZoom:19, minZoom:10});
   dt.attributionControl.setPrefix(false);
-  M.tileLayer(LGC_BASE, {maxNativeZoom:16, maxZoom:19, attribution:ATTR_LGC, badge:'low1'}).addTo(dt);
+  M.tileLayer(LGC_BASE, {maxNativeZoom:16, maxZoom:19, attribution:ATTR_LGC, badge:'low1', mk:'lgc'}).addTo(dt);
   dtR = addPatterns(dt, 'dt');
-  M.tileLayer(LGC_REF, {maxNativeZoom:16, maxZoom:19, pane:'overlayPane'}).addTo(dt);
+  M.tileLayer(LGC_REF, {maxNativeZoom:16, maxZoom:19, pane:'overlayPane', mk:'ref'}).addTo(dt);
   L.control.scale({imperial:false, maxWidth:90, position:'bottomleft'}).addTo(dt);
   northControl('bottomleft').addTo(dt);
   dtLab = labelLayer(dt, {minZoomKey:15.75, minZoomD:17, minZoomProj:15, showD:() => showD1});
 
   ov = L.map('ov', {center:SZ, zoom:11, zoomControl:false, attributionControl:false, dragging:false, scrollWheelZoom:false,
     doubleClickZoom:false, boxZoom:false, keyboard:false, touchZoom:false, zoomSnap:0.1});
-  M.tileLayer(LGC_BASE, {maxNativeZoom:16, maxZoom:19}).addTo(ov);
+  M.tileLayer(LGC_BASE, {maxNativeZoom:16, maxZoom:19, mk:'lgc'}).addTo(ov);
   ovR = addPatterns(ov, 'ov');
   box = L.rectangle([[0,0],[0,0]], {renderer:ovR, color:'#111', weight:1.6, fill:true, fillOpacity:0.06, fillColor:'#111', className:'ovbox', interactive:false}).addTo(ov);
 
   hi = L.map('hi', {center:SZ, zoom:12, zoomSnap:0.25, zoomDelta:0.5, maxZoom:19, minZoom:10});
   hi.attributionControl.setPrefix(false);
-  M.tileLayer(LGC_BASE, {maxNativeZoom:16, maxZoom:19}).addTo(hi);
+  M.tileLayer(LGC_BASE, {maxNativeZoom:16, maxZoom:19, mk:'lgc'}).addTo(hi);
   hi.createPane('imagery'); hi.getPane('imagery').style.zIndex = 250;
   hiR = addPatterns(hi, 'hi');
   L.control.scale({imperial:false, maxWidth:90, position:'bottomleft'}).addTo(hi);
@@ -201,7 +213,7 @@ M.init = () => {
 /* 重新加载底图与影像：放弃卡住或失败的瓦片，三张地图全部重新请求 */
 M.reloadTiles = quiet => {
   if (!dt) return;
-  RV++; lowCount.clear(); ['low1','low2'].forEach(i => lowBadge(null, i));
+  RV++; lowCount.clear(); if (S.tm) S.tm.reset(); ['low1','low2'].forEach(i => lowBadge(null, i));
   for (const m of [dt, ov, hi]) m.eachLayer(l => { if (l instanceof FTile) l.redraw(); });
   imgWatch();  /* 按完不弹任何提示；10 秒内仍没加载出来，按钮变红 */
 };
@@ -258,6 +270,7 @@ M.mount = d => {
   M.overlays();
 };
 M.bounds2km = () => bounds2km;
+M.hiMap = () => hi;
 M.selBounds = () => selBounds;
 
 /* 时间轴节点：Wayback（预生成）＋ 吉林一号（Mac 本地服务或现场包提供） */
@@ -321,7 +334,7 @@ function renderStops(){
 }
 function layerFor(s){
   const k = s.url;
-  if (!tcache.has(k)) tcache.set(k, M.tileLayer(s.url, {pane:'imagery', maxZoom:19, maxNativeZoom: s.maxz || 19, minNativeZoom: s.minz || 0, attribution: s.jl1 ? '吉林一号（长光卫星）' : ATTR_WB, opacity:imgOp, keepBuffer:4, badge:'low2', fbMin:10}));
+  if (!tcache.has(k)) tcache.set(k, M.tileLayer(s.url, {pane:'imagery', maxZoom:19, maxNativeZoom: s.maxz || 19, minNativeZoom: s.minz || 0, attribution: s.jl1 ? '吉林一号（长光卫星）' : ATTR_WB, opacity:imgOp, keepBuffer:4, badge:'low2', fbMin:10, mk: s.jl1 ? null : 'wb' + s.release}));
   return tcache.get(k);
 }
 function setStop(i, force){

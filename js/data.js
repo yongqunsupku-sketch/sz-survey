@@ -61,6 +61,13 @@ async function encKey(){
   if (!ENC.pending) ENC.pending = askKey().then(k => (ENC.key = k)).finally(() => { ENC.pending = null; });
   return ENC.pending;
 }
+ENC.decrypt = decrypt; ENC.gunzip = gunzip;
+/* 不弹窗取密钥：本机记住过密码就用（现场包模式下读影像镜像用） */
+ENC.quietKey = async () => {
+  if (ENC.key) return ENC.key;
+  try { await encMeta(); const s = localStorage.getItem(KEYNAME()); if (!s || !crypto.subtle) return null; const k = await rawKey(b64d(s)); if (await keyOk(k)) return (ENC.key = k); } catch(e){}
+  return null;
+};
 ENC.forget = () => { try { Object.keys(localStorage).filter(k => k.startsWith('sv_enc_key_')).forEach(k => localStorage.removeItem(k)); } catch(e){} ENC.key = null; };
 ENC.remembered = () => { try { return Object.keys(localStorage).some(k => k.startsWith('sv_enc_key_')); } catch(e){ return false; } };
 async function packHit(u){

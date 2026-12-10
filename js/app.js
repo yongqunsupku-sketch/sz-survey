@@ -172,7 +172,9 @@ A.init = async () => {
   try { await S.data.init(); }
   catch(e){ console.error(e); S.busy(false); welcome(e); return; }
   await macInfo();
-  S.maps.init(); S.p1.init(); S.p3.init(); S.route.init(); S.plan.init(); S.p5.init(); S.pages.init();
+  const tmP = S.tm ? S.tm.init() : Promise.resolve(false);  /* GitHub 加密影像镜像（国内连不上 Esri 时用） */
+  S.maps.init(); tmP.then(ok => { if (ok) S.maps.reloadTiles(true); });
+  S.p1.init(); S.p3.init(); S.route.init(); S.plan.init(); S.p5.init(); S.pages.init();
   bindUI(); keys();
   A.layout();
   S.busy(false);
