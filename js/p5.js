@@ -377,7 +377,7 @@ function render(){
       <button class="btn" id="eNo">导出调研包（不含录音）</button>
       <button class="btn" id="ePrint">打印为 PDF</button>
     </div>
-    <p class="muted small">${S.mac && S.mac.ok ? '调研包直接写入 Mac：实地调研数据库/调研包/。' : S.isIOS ? '导出后在分享菜单里选“存储到文件 → 我的 iPhone”或“隔空投送”到 Mac。含录音的调研包不要存到 iCloud 云盘。' : '调研包会下载到浏览器的下载文件夹；在 Mac 上用“启动调研系统”打开时会直接写入调研包文件夹。'}</p>
+    <p class="muted small">${S.mac && S.mac.ok ? '调研包直接写入 Mac：实地调研数据库/调研包/。' : S.isIOS ? '导出后在分享菜单里选“存储到文件 → 我的 iPhone”或“隔空投送”到 Mac。含录音的调研包不要存到 iCloud 云盘。' : '调研包会下载到浏览器的下载文件夹；在 Mac 上用“深圳城市更新实地调研数据库.command”打开时会直接写入调研包文件夹。'}</p>
     ${s.exports.length ? `<div class="small muted">导出记录：${s.exports.map(x => `<div><span class="lat">${esc(x.at.slice(0, 16).replace('T', ' '))}</span> ${esc(x.name)}${x.with_audio ? '' : '（不含录音）'} ${S.fmtBytes(x.bytes)}</div>`).join('')}</div>` : ''}`
     : `<p class="muted">当前项目还没有调研记录。在“网格”里添加调研网格后开始。</p>`}
     <h3>导入</h3>
