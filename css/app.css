@@ -493,3 +493,9 @@ select:disabled{opacity:.55}
 
 /* Mac端修改一：电脑端日期框右侧加日历图标，离右边框与下拉箭头同距（10 像素） */
 body.lay-desk .dbox .dval{padding-right:32px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Crect x='2' y='3' width='12' height='11' rx='1.5' fill='none' stroke='%23333' stroke-width='1.5'/%3E%3Cpath d='M2 6.5h12M5.2 1.6v2.6M10.8 1.6v2.6' stroke='%23333' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 9px center/14px 14px}
+/* Mac端修改四：地图一不再左右分栏，2 km 总览改为右上角小窗（同 iPhone 端） */
+body.lay-desk .m1body{display:block;position:relative}
+body.lay-desk .dtwrap{position:absolute;inset:0}
+body.lay-desk .ovwrap{position:absolute;right:10px;top:10px;width:200px;height:200px;z-index:600;border:1px solid #888;border-radius:6px;overflow:hidden;box-shadow:0 2px 6px rgba(0,0,0,.25);background:#E9E8E4}
+body.lay-desk .ovhint{display:none}
+body.lay-desk .m1body .badge-low{right:222px}
