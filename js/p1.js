@@ -68,9 +68,11 @@ function bindSession(){
 }
 
 /* ---------- 属性卡片 ---------- */
-const v = x => x == null || x === '' ? '—' : (typeof x === 'number' ? fmt(x, Number.isInteger(x) ? 0 : 2) : esc(x));
+/* 年份按中文习惯不加千分位逗号（规划节点 2023，不写 2,023） */
+const YEARKEY = /年|year|节点|时间/i;
+const v = (x, k='') => x == null || x === '' ? '—' : (typeof x === 'number' ? (YEARKEY.test(k) && Number.isInteger(x) ? String(x) : fmt(x, Number.isInteger(x) ? 0 : 2)) : esc(x));
 function rows(obj, skip=[]){
-  return Object.entries(obj || {}).filter(([k]) => !skip.includes(k)).map(([k, x]) => `<tr><th>${esc(k)}</th><td>${v(x)}</td></tr>`).join('');
+  return Object.entries(obj || {}).filter(([k]) => !skip.includes(k)).map(([k, x]) => `<tr><th>${esc(k)}</th><td>${v(x, k)}</td></tr>`).join('');
 }
 function stageBar(st){
   const ys = ['2019','2020','2021','2022','2023','2024','2025'];
@@ -82,7 +84,7 @@ P1.cardHtml = (d, opts={}) => {
   const grp = (title, body, open=true, cls='') => `<details class="grp ${cls}"${open ? ' open' : ''}><summary>${title}</summary>${body}</details>`;
   return `
     <div class="cardhd"><div><div class="muted small">项目属性</div><h2 class="pname">${esc(b['项目名称'])} <span class="num">URU ${d.pid}</span></h2>
-      <div class="chips"><span class="chip g${S.data.gradeRank(lv['项目调研等级'])}">${esc(lv['项目调研等级'])}</span><span class="chip">${esc(b['区域'])} · ${esc(b['街道'])}</span><span class="chip">${esc((c['异质性分类'] || {})['LanduseChange'] || '—')}</span><span class="chip">规划节点 <span class="lat">${v(t['规划节点'])}</span></span></div></div>
+      <div class="chips"><span class="chip g${S.data.gradeRank(lv['项目调研等级'])}">${esc(lv['项目调研等级'])}</span><span class="chip">${esc(b['区域'])} · ${esc(b['街道'])}</span><span class="chip">${esc((c['异质性分类'] || {})['LanduseChange'] || '—')}</span><span class="chip">规划节点 <span class="lat">${v(t['规划节点'], '规划节点')}</span></span></div></div>
       ${opts.noToggle ? '' : '<button class="btn sm" id="cardToggle" aria-expanded="true">收起</button>'}</div>
     ${none ? `<div class="note">本项目无有效近圈配对，网格等级来自周边其他项目。</div>` : ''}
     <div class="cardbd">
